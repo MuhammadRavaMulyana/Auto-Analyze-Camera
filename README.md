@@ -1,0 +1,241 @@
+# Camera Auto Analysis — Website Auto Analysis Parameter Kamera Vision AI
+
+Dashboard untuk kamera AI thrust bearing **Line 4 (program SA Rev 02)**: merekam nilai 20 tool per part,
+menampilkan grafik parameter, menganalisa otomatis per **shift** dan per **hari**, lalu mengekspor hasilnya.
+
+| Lapisan | Teknologi | Tugas |
+|---|---|---|
+| Web | **Laravel 12** (PHP 8.2+), Blade, Chart.js (Vite) | Dashboard, upload, API JSON, unduhan |
+| Engine | **Python 3.10+** (pandas, numpy, openpyxl, PyMySQL) — folder `analyzer/` | Baca file kamera, hitung ulang SET & OK/OK*/NG, aturan R1–R9, export Excel |
+| Database | **MySQL / MariaDB** | 1 baris per part + hasil analisa |
+
+```
+File CSV/XLSX kamera ──drag & drop──► Laravel (simpan file) ──► Python ingest ──► MySQL (parts)
+                                         ▲   log NDJSON di-stream ke browser      │
+                                         │                                        ▼
+                    Dashboard grafik ◄── Laravel API ◄── MySQL ◄── Python analysis (R1–R9 per shift/hari)
+                                                                  Python export (Excel + grafik / CSV)
+```
+
+## Fitur
+
+1. **Upload & Logging (drag & drop)** — tarik file `.csv / .txt / .xlsx` ke halaman *Upload & Logging* (bisa
+   beberapa file). Log proses muncul baris per baris saat engine bekerja (deteksi delimiter/header, pemetaan kolom,
+   shift, routing SET, audit Total Status, simpan MySQL, auto analysis). Setelah selesai tampil ringkasan file
+   dan **tabel logging per part** (filter shift / hasil / SET, cari counter/file gambar, klik baris → detail 20 tool).
+2. **Grafik parameter monitoring** — halaman *Parameter Monitoring*:
+   * **Nilai part (Edge Width)**: SWASH TO JIG, PART, PART 2, 8 tool race, intensity — run chart per part
+     + garis threshold + batas kendali ±3σ + rata-rata bergerak + penanda lonjakan R1, histogram & Cpk.
+   * **Posisi X, Y (EDGE)**: run chart X dan Y, peta centering X vs Y, selisih rata-rata per jig.
+   * **AI Classification**: skor FRONT 1–4 / REAR 1–4, distribusi kelas AI, kesehatan AI per SET.
+3. **Analisa 1 hari = 2 shift** — *Shift 1 07.30–20.00*, *Shift 2 20.00–07.30 (hari berikutnya)*.
+   Part jam 00.00–07.29 masuk Shift 2 tanggal produksi sebelumnya. Halaman *Analisa Shift & Harian* menampilkan
+   ringkasan Shift 1 / Shift 2 / Harian, tren per jam 07.30→07.30, perbandingan statistik parameter antar shift,
+   dan temuan **R1–R9** lengkap dengan dugaan penyebab.
+4. **Export** — hasil grafik fitur 2 untuk **Shift 1**, **Shift 2**, dan **Harian (2 shift)** ke Excel
+   (grafik native Excel yang bisa diedit + statistik + temuan + data mentah) atau CSV. Tersedia di halaman
+   *Export Hasil*, di filter bar halaman Monitoring, dan di kartu tiap shift halaman Analisa. Tiap grafik di
+   dashboard juga bisa diunduh sebagai PNG.
+5. **Collector otomatis** — file CSV/TXT/XLSX baru di folder output FTP kamera (`COLLECTOR_DIR`) di-ingest
+   tanpa drag & drop, lalu tampil di *Riwayat Upload* dengan label **Collector**. Lihat
+   [Collector otomatis](#collector-otomatis-folder-ftp-kamera).
+
+Pendukung: **Master Threshold** (batas bawah/atas per tool per revisi program — dipakai untuk garis batas, R3, Cpk),
+riwayat upload & export, notifikasi temuan di ikon lonceng.
+
+## Instalasi (Windows + XAMPP)
+
+Prasyarat: PHP 8.2+ (XAMPP), Composer, Node.js 18+, Python 3.10+, MySQL/MariaDB berjalan.
+
+```powershell
+# 1. dependensi PHP & konfigurasi
+composer install
+copy .env.example .env
+php artisan key:generate
+```
+
+Edit `.env` bila perlu: `DB_DATABASE=cam_analyzer`, `DB_USERNAME`, `DB_PASSWORD`, `ANALYZER_PYTHON`.
+
+```powershell
+# 2. database (buat dulu database cam_analyzer di MySQL / phpMyAdmin)
+php artisan migrate --seed
+
+# 3. engine Python (virtual env di analyzer\.venv)
+python -m venv analyzer\.venv
+analyzer\.venv\Scripts\pip install -r analyzer\requirements.txt
+analyzer\.venv\Scripts\python analyzer\cli.py check
+
+# 4. aset frontend
+npm install
+npm run build
+
+# 5. jalankan
+php artisan serve
+```
+
+Buka http://127.0.0.1:8000.
+
+**Data contoh** (selama file asli VS Creator belum tersedia — Fase 0): `analyzer\.venv\Scripts\python analyzer\sample_data.py`
+membuat CSV per tanggal di folder `samples/` (21–26 Nov 2026) dengan skenario uji: tetesan oli (R1), jig 7
+bergeser (R5), lighting turun saat malam (R2/R3/R4/R6), OK* naik (R7), SET 2–4 naik (R8), Total Status
+terlewat (R9), kerak (R2). Tarik file-file itu ke halaman Upload.
+
+## Format file kamera
+
+Satu baris = satu part. Header dicari otomatis di 40 baris pertama; delimiter `, ; TAB |` dan desimal koma
+dideteksi. Nama kolom dinormalisasi (huruf besar, tanpa spasi/simbol) lalu dicocokkan ke field kanonik.
+Contoh header yang dikenali (format usulan Data Output PRD, sama dengan file `samples/`):
+
+```
+Date, Time, Model, Program, Counter, Jig, Image File,
+EDGE X, EDGE Y, EDGE Judge,
+SWASH TO JIG, SWASH TO JIG Judge, PART, PART Judge, PART 2, PART 2 Judge,
+FRONT 1 Class, FRONT 1 Score, FRONT 1 Judge, … FRONT 4 …, REAR 1 … REAR 4 …,
+F RACE IN, F RACE IN Judge, F RACE OUT, …, R RACE OUT,
+F RACE IN NG, F RACE IN NG Judge, …, R RACE OUT NG, R RACE OUT NG Judge,
+Intensity, Total Status
+```
+
+* Waktu: kolom `Date`+`Time`, satu kolom `Timestamp`, `Tanggal`+`Jam`+`Menit` (format CSV lama), atau jam saja
+  dengan tanggal dari nama file (`…20261125…`). Format tanggal `YYYY/MM/DD`, `YYYY-MM-DD`, `DD/MM/YYYY`, dll.
+* Judgement: `OK/NG`, `PASS/FAIL`, `GO/NOGO`, `1/0` (arti angka diatur di `analyzer/config/settings.json`).
+* Tool yang tidak jalan dibiarkan **kosong** (bukan 0).
+* Format CSV lama (hanya hasil FRONT 1–4, REAR 1, good/fail count) tetap bisa dibaca sebagai "Hasil saja".
+* Nama kolom berbeda? Tambahkan alias di `analyzer/config/column_map.json`:
+
+```json
+{ "aliases": { "edge_x": ["POS X EDGE"], "f1_score": ["AI F1 SKOR"] } }
+```
+
+Nama field kanonik = nama kolom tabel `parts` (lihat `analyzer/config/tools.json`).
+
+## Logika yang dihitung ulang (sesuai PRD)
+
+* **Routing SET**: SWASH TO JIG Fail → SET 4; PART Pass → SET 1; PART Fail & PART 2 Pass → SET 2; PART 2 Fail → SET 3.
+* **Hasil sisi** SET 1: AI Pass → RACE IN/OUT (Pass → OK, Fail → NG); AI Fail → RACE IN NG/OUT NG
+  (Pass → **OK\***, Fail → NG). SET 2–4: hasil sisi = hasil AI.
+* **Total Status**: OK bila FRONT & REAR = OK/OK*; EDGE Fail selalu NG. Dibandingkan dengan Total Status kamera (R9)
+  + cek Execute Condition (tool jalan di luar urutan).
+* Nilai **Fail pada tool routing = pindah SET**, bukan NG — di grafik ditandai abu-abu, dan statistik (rata-rata, σ,
+  batas kendali, Cpk) dihitung dari populasi judge OK.
+
+## Aturan auto analysis (R1–R9)
+
+Parameter ada di `analyzer/config/settings.json` (usulan awal PRD, disetel saat trial). Baseline = data 14 hari
+sebelumnya (min. 200 part, shift yang sama untuk analisa per shift); bila belum cukup dipakai data periode itu sendiri.
+
+| Kode | Aturan | Dugaan penyebab |
+|---|---|---|
+| R1 | Lonjakan > ±3σ dari 100 part terakhir (signifikan vs tingkat normal / ekstrem ≥5σ) | Tetesan oli / benda asing (otomatis "oli" bila skor AI part yang sama ikut turun) |
+| R2 | 8 rata-rata subgrup berturut-turut di satu sisi garis tengah, atau rata-rata bergeser > 1σ dari baseline | Kerak / penurunan lighting |
+| R3 | > 5% part dalam ±5% dari threshold | Setting threshold / variasi part |
+| R4 | ≥ 3 tool bergeser pada jam yang sama | Lighting / kondisi kamera |
+| R5 | Rata-rata EDGE X/Y satu jig beda > 2σ dari jig lain | Centering / jig tidak seragam |
+| R6 | Rata-rata Shift 1 (siang) vs Shift 2 (malam) beda > 1σ | Cahaya luar |
+| R7 | OK* per shift > 2× baseline | AI drift, tambah datasheet |
+| R8 | Proporsi SET 2–4 > 2× baseline (prioritas tinggi) | Miss handling / routing salah baca |
+| R9 | Total Status hitung ulang ≠ kamera | Centang Total Status / Execute Condition |
+
+## Perintah engine (manual / terjadwal)
+
+```powershell
+analyzer\.venv\Scripts\python analyzer\cli.py ingest  --file D:\ftp\L4_20261125.csv
+analyzer\.venv\Scripts\python analyzer\cli.py analyze --date 2026-11-25
+analyzer\.venv\Scripts\python analyzer\cli.py analyze --all
+analyzer\.venv\Scripts\python analyzer\cli.py export  --date 2026-11-25 --scope day --out laporan.xlsx
+analyzer\.venv\Scripts\python analyzer\cli.py watch   --text        # collector folder FTP, lihat bagian berikut
+```
+
+## Collector otomatis (folder FTP kamera)
+
+Sesuai PRD (*collector: baca CSV baru, cek format, petakan kolom per revisi*), file hasil kamera yang masuk ke
+folder output FTP di-ingest otomatis tanpa drag & drop. Folder kamera **hanya dibaca**: tidak ada file yang
+dipindah, diubah, atau dihapus.
+
+**Konfigurasi `.env`** (kosongkan `COLLECTOR_DIR` untuk menonaktifkan collector):
+
+| Variabel | Default | Arti |
+|---|---|---|
+| `COLLECTOR_DIR` | – | Folder yang dipantau; path relatif dihitung dari root project. Untuk path Windows pakai `/` (atau kutip tunggal), mis. `COLLECTOR_DIR="D:/FTP/Line 4/Data"` |
+| `COLLECTOR_INTERVAL` | `30` | Jeda antar scan (detik) pada mode `watch` |
+| `COLLECTOR_STABLE_SECONDS` | `5` | Ukuran & waktu ubah file harus tetap selama N detik sebelum diproses |
+| `COLLECTOR_RECURSIVE` | `false` | Ikut memindai subfolder |
+| `COLLECTOR_PATTERN` | `*` | Pola nama file, pisahkan dengan `;`, mis. `L4_*.csv;L4_*.txt` |
+
+**Menjalankan:**
+
+```powershell
+# pantau terus-menerus (Ctrl+C untuk berhenti), log teks biasa
+analyzer\.venv\Scripts\python analyzer\cli.py watch --text
+# 1x scan lalu keluar (yang dijadwalkan Laravel). Opsi: --dir=D:/FTP/Line4  --retry-failed  --no-analyze
+php artisan camera:collect
+```
+
+Cara kerja tiap scan:
+
+1. File `.csv / .txt / .xlsx / .xlsm` yang cocok `COLLECTOR_PATTERN` diproses dari yang paling lama diubah.
+   File tersembunyi, file kunci Excel (`~$…`), dan file sementara (`.part`, `.tmp`) dilewati.
+2. **Duplikat dilewati** — hash SHA-256 file dicocokkan ke tabel `uploads`: status `done` → dilewati;
+   `failed` → dilewati juga (supaya Riwayat Upload tidak terisi kegagalan yang sama tiap scan) kecuali dijalankan
+   dengan `--retry-failed` atau baris gagal itu dihapus di Riwayat Upload; masih `processing` oleh upload manual
+   → ditunda ke scan berikutnya.
+3. **File yang masih ditulis dilewati** — ukuran & waktu ubah harus tetap selama `COLLECTOR_STABLE_SECONDS` dan
+   file harus bisa dibuka (tidak dikunci server FTP); bila belum, file dicek lagi pada scan berikutnya.
+4. File disalin ke folder sementara lalu diproses `run_ingest()` yang sama dengan upload manual: parse & mapping
+   kolom per revisi, simpan MySQL (duplikat per baris dilewati lewat `row_hash`), auto analysis R1–R9.
+   Hasilnya tampil di *Upload > Riwayat Upload* dengan label **Collector** (riwayat disegarkan tiap 30 detik).
+5. File harian yang **terus bertambah** (isi lama = awalan isi baru) memperbarui baris upload yang sama: hanya
+   baris baru yang disimpan, dan Riwayat Upload tidak bertambah satu baris tiap scan.
+
+Menghapus upload collector di Riwayat Upload hanya menghapus datanya di database. Selama file aslinya masih ada
+di folder kamera, collector akan memprosesnya lagi pada scan berikutnya. Dua collector tidak pernah memproses
+bersamaan (kunci `GET_LOCK` MySQL), jadi `watch` dan jadwal `camera:collect` aman berjalan bersamaan.
+
+**Penjadwalan (Windows Task Scheduler).** `routes/console.php` menjadwalkan `camera:collect` tiap menit (tanpa
+tumpang tindih, log ke `storage/logs/collector.log`) selama `COLLECTOR_DIR` diisi. Scheduler Laravel cukup
+dipanggil tiap menit; daftarkan sekali dari PowerShell di PC server:
+
+```powershell
+$project = "D:\path\ke\project"   # ganti dengan folder project ini
+$action  = New-ScheduledTaskAction -Execute "C:\xampp\php\php.exe" -Argument "artisan schedule:run" -WorkingDirectory $project
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName "CameraAutoAnalysis Scheduler" -Action $action -Trigger $trigger
+```
+
+Tanpa Task Scheduler: biarkan `php artisan schedule:work` berjalan di terminal, atau jalankan
+`analyzer\.venv\Scripts\python analyzer\cli.py watch --text` saat logon. MySQL XAMPP harus sudah berjalan. Bila
+folder FTP berupa share jaringan, jalankan task dengan akun Windows yang punya akses ke share itu.
+
+## Struktur
+
+```
+app/Services/AnalyzerService.php   jembatan Laravel → Python (proses + stream NDJSON)
+app/Services/CameraData.php        query dashboard, cek hasil analisa masih segar
+app/Http/Controllers/*             halaman & API (/api/parts, /api/monitoring/*, /api/analysis, /api/exports…)
+resources/views/pages/*            Blade tiap halaman,  resources/js/pages/*  logika & grafik tiap halaman
+analyzer/cam_analyzer/             parser, sequence, shift, ingest, collector, analysis (R1–R9), export
+app/Console/Commands/              camera:collect (collector folder FTP, dijadwalkan di routes/console.php)
+analyzer/config/tools.json         registry 20 tool + threshold default (dibaca Laravel & Python)
+analyzer/config/settings.json      shift, baseline, parameter aturan, token parser
+database/migrations/               skema MySQL (kolom tool dibangkitkan dari tools.json)
+```
+
+## Test
+
+```powershell
+php artisan test
+analyzer\.venv\Scripts\python -m unittest discover -s analyzer\tests -v
+```
+
+## Deploy di PC server (Apache XAMPP)
+
+* Arahkan DocumentRoot/VirtualHost ke folder `public/`, jalankan `npm run build` sekali.
+* `php.ini`: `upload_max_filesize` & `post_max_size` ≥ ukuran file kamera (default 40M), `max_execution_time`
+  cukup untuk file besar. Agar log upload benar-benar tampil bertahap, matikan kompresi/buffer untuk respons
+  `/upload` (mis. `output_buffering=Off`, tanpa `mod_deflate` untuk `application/x-ndjson`); bila tetap
+  ter-buffer, log tetap muncul lengkap setelah proses selesai.
+* `.env`: `APP_ENV=production`, `APP_DEBUG=false`, kredensial MySQL, `ANALYZER_PYTHON` (path absolut python venv
+  bila perlu), opsional `IMAGE_BASE_URL` agar nama file gambar di detail part menjadi link ke folder FTP gambar.
+* Collector: isi `COLLECTOR_DIR` dengan folder output FTP kamera dan daftarkan Task Scheduler untuk
+  `schedule:run` (lihat [Collector otomatis](#collector-otomatis-folder-ftp-kamera)).
+* Website bersifat **read-only** terhadap kamera & PLC — tidak mengirim perintah apa pun ke mesin.

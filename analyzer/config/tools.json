@@ -1,0 +1,673 @@
+{
+  "_comment": "Registry tool kamera. Dipakai bersama oleh engine Python (analyzer) dan Laravel. Nilai 'default' threshold hanyalah contoh awal - sesuaikan di menu Master Threshold dengan setting VS Creator yang sebenarnya.",
+  "program": "SA",
+  "revision": "SA Rev 02",
+  "line": "Line 4",
+  "groups": {
+    "posisi": "Posisi",
+    "routing": "Routing",
+    "ai": "AI Classification",
+    "race": "Race",
+    "tambahan": "Usulan tambahan"
+  },
+  "types": {
+    "edge_position": "Edge Position",
+    "edge_width": "Edge Width",
+    "ai": "AI Classification",
+    "intensity": "Intensity"
+  },
+  "tools": [
+    {
+      "code": "EDGE",
+      "label": "EDGE",
+      "type": "edge_position",
+      "group": "posisi",
+      "runs_when": "Selalu",
+      "purpose": "Centering, drift posisi, pola per jig",
+      "aliases": [
+        "EDGE",
+        "EDGEPOSITION",
+        "EDGEPOS",
+        "POSISI",
+        "POSITION",
+        "EDGEPOSISI"
+      ],
+      "metrics": [
+        {
+          "key": "x",
+          "column": "edge_x",
+          "label": "Posisi X",
+          "unit": "px",
+          "default": {
+            "lower": 500.0,
+            "upper": 524.0
+          }
+        },
+        {
+          "key": "y",
+          "column": "edge_y",
+          "label": "Posisi Y",
+          "unit": "px",
+          "default": {
+            "lower": 372.0,
+            "upper": 396.0
+          }
+        }
+      ],
+      "jdg": "edge_jdg"
+    },
+    {
+      "code": "SWASH_TO_JIG",
+      "label": "SWASH TO JIG",
+      "type": "edge_width",
+      "group": "routing",
+      "runs_when": "Selalu",
+      "purpose": "Routing ke SET 4, margin ke threshold",
+      "aliases": [
+        "SWASHTOJIG",
+        "SWASHJIG",
+        "SWASH",
+        "SWASHTOJIGWIDTH"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "swash_w",
+          "label": "Lebar",
+          "unit": "px",
+          "default": {
+            "lower": 78.0,
+            "upper": 92.0
+          }
+        }
+      ],
+      "jdg": "swash_jdg"
+    },
+    {
+      "code": "PART",
+      "label": "PART",
+      "type": "edge_width",
+      "group": "routing",
+      "runs_when": "SWASH TO JIG = Pass",
+      "purpose": "Routing SET 1 atau ke PART 2",
+      "aliases": [
+        "PART",
+        "PART1",
+        "PARTWIDTH"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "part_w",
+          "label": "Lebar",
+          "unit": "px",
+          "default": {
+            "lower": 135.0,
+            "upper": 150.0
+          }
+        }
+      ],
+      "jdg": "part_jdg"
+    },
+    {
+      "code": "PART_2",
+      "label": "PART 2",
+      "type": "edge_width",
+      "group": "routing",
+      "runs_when": "PART = Fail",
+      "purpose": "Routing SET 2 atau SET 3",
+      "aliases": [
+        "PART2",
+        "PARTII",
+        "PART2WIDTH"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "part2_w",
+          "label": "Lebar",
+          "unit": "px",
+          "default": {
+            "lower": 110.0,
+            "upper": 126.0
+          }
+        }
+      ],
+      "jdg": "part2_jdg"
+    },
+    {
+      "code": "FRONT_1",
+      "label": "FRONT 1",
+      "type": "ai",
+      "group": "ai",
+      "set": 1,
+      "side": "front",
+      "runs_when": "PART = Pass (SET 1)",
+      "purpose": "Kesehatan AI SET 1, sumber OK*",
+      "aliases": [
+        "FRONT1",
+        "F1",
+        "AIFRONT1",
+        "FRONT1AI",
+        "FRONTAI1",
+        "AIF1"
+      ],
+      "metrics": [
+        {
+          "key": "score",
+          "column": "f1_score",
+          "label": "Skor AI",
+          "unit": "%",
+          "default": {
+            "lower": 70.0,
+            "upper": null
+          }
+        }
+      ],
+      "class": "f1_class",
+      "jdg": "f1_jdg"
+    },
+    {
+      "code": "FRONT_2",
+      "label": "FRONT 2",
+      "type": "ai",
+      "group": "ai",
+      "set": 2,
+      "side": "front",
+      "runs_when": "SET 2 aktif",
+      "purpose": "Satu-satunya indikator di SET 2",
+      "aliases": [
+        "FRONT2",
+        "F2",
+        "AIFRONT2",
+        "FRONT2AI",
+        "FRONTAI2",
+        "AIF2"
+      ],
+      "metrics": [
+        {
+          "key": "score",
+          "column": "f2_score",
+          "label": "Skor AI",
+          "unit": "%",
+          "default": {
+            "lower": 70.0,
+            "upper": null
+          }
+        }
+      ],
+      "class": "f2_class",
+      "jdg": "f2_jdg"
+    },
+    {
+      "code": "FRONT_3",
+      "label": "FRONT 3",
+      "type": "ai",
+      "group": "ai",
+      "set": 3,
+      "side": "front",
+      "runs_when": "SET 3 aktif",
+      "purpose": "Satu-satunya indikator di SET 3",
+      "aliases": [
+        "FRONT3",
+        "F3",
+        "AIFRONT3",
+        "FRONT3AI",
+        "FRONTAI3",
+        "AIF3"
+      ],
+      "metrics": [
+        {
+          "key": "score",
+          "column": "f3_score",
+          "label": "Skor AI",
+          "unit": "%",
+          "default": {
+            "lower": 70.0,
+            "upper": null
+          }
+        }
+      ],
+      "class": "f3_class",
+      "jdg": "f3_jdg"
+    },
+    {
+      "code": "FRONT_4",
+      "label": "FRONT 4",
+      "type": "ai",
+      "group": "ai",
+      "set": 4,
+      "side": "front",
+      "runs_when": "SET 4 aktif",
+      "purpose": "Satu-satunya indikator di SET 4",
+      "aliases": [
+        "FRONT4",
+        "F4",
+        "AIFRONT4",
+        "FRONT4AI",
+        "FRONTAI4",
+        "AIF4"
+      ],
+      "metrics": [
+        {
+          "key": "score",
+          "column": "f4_score",
+          "label": "Skor AI",
+          "unit": "%",
+          "default": {
+            "lower": 70.0,
+            "upper": null
+          }
+        }
+      ],
+      "class": "f4_class",
+      "jdg": "f4_jdg"
+    },
+    {
+      "code": "REAR_1",
+      "label": "REAR 1",
+      "type": "ai",
+      "group": "ai",
+      "set": 1,
+      "side": "rear",
+      "runs_when": "PART = Pass (SET 1)",
+      "purpose": "Kesehatan AI SET 1, sumber OK*",
+      "aliases": [
+        "REAR1",
+        "R1",
+        "AIREAR1",
+        "REAR1AI",
+        "REARAI1",
+        "AIR1"
+      ],
+      "metrics": [
+        {
+          "key": "score",
+          "column": "r1_score",
+          "label": "Skor AI",
+          "unit": "%",
+          "default": {
+            "lower": 70.0,
+            "upper": null
+          }
+        }
+      ],
+      "class": "r1_class",
+      "jdg": "r1_jdg"
+    },
+    {
+      "code": "REAR_2",
+      "label": "REAR 2",
+      "type": "ai",
+      "group": "ai",
+      "set": 2,
+      "side": "rear",
+      "runs_when": "SET 2 aktif",
+      "purpose": "Satu-satunya indikator di SET 2",
+      "aliases": [
+        "REAR2",
+        "R2",
+        "AIREAR2",
+        "REAR2AI",
+        "REARAI2",
+        "AIR2"
+      ],
+      "metrics": [
+        {
+          "key": "score",
+          "column": "r2_score",
+          "label": "Skor AI",
+          "unit": "%",
+          "default": {
+            "lower": 70.0,
+            "upper": null
+          }
+        }
+      ],
+      "class": "r2_class",
+      "jdg": "r2_jdg"
+    },
+    {
+      "code": "REAR_3",
+      "label": "REAR 3",
+      "type": "ai",
+      "group": "ai",
+      "set": 3,
+      "side": "rear",
+      "runs_when": "SET 3 aktif",
+      "purpose": "Satu-satunya indikator di SET 3",
+      "aliases": [
+        "REAR3",
+        "R3",
+        "AIREAR3",
+        "REAR3AI",
+        "REARAI3",
+        "AIR3"
+      ],
+      "metrics": [
+        {
+          "key": "score",
+          "column": "r3_score",
+          "label": "Skor AI",
+          "unit": "%",
+          "default": {
+            "lower": 70.0,
+            "upper": null
+          }
+        }
+      ],
+      "class": "r3_class",
+      "jdg": "r3_jdg"
+    },
+    {
+      "code": "REAR_4",
+      "label": "REAR 4",
+      "type": "ai",
+      "group": "ai",
+      "set": 4,
+      "side": "rear",
+      "runs_when": "SET 4 aktif",
+      "purpose": "Satu-satunya indikator di SET 4",
+      "aliases": [
+        "REAR4",
+        "R4",
+        "AIREAR4",
+        "REAR4AI",
+        "REARAI4",
+        "AIR4"
+      ],
+      "metrics": [
+        {
+          "key": "score",
+          "column": "r4_score",
+          "label": "Skor AI",
+          "unit": "%",
+          "default": {
+            "lower": 70.0,
+            "upper": null
+          }
+        }
+      ],
+      "class": "r4_class",
+      "jdg": "r4_jdg"
+    },
+    {
+      "code": "F_RACE_IN",
+      "label": "F RACE IN",
+      "type": "edge_width",
+      "group": "race",
+      "side": "front",
+      "path": "pass",
+      "runs_when": "FRONT 1 = Pass",
+      "purpose": "Verifikasi race, stabilitas ukuran",
+      "aliases": [
+        "FRACEIN",
+        "FRONTRACEIN",
+        "RACEINF",
+        "RACEINFRONT",
+        "FRACEINWIDTH",
+        "FRACEINOK",
+        "FRONTRACEINOK"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "f_race_in_w",
+          "label": "Lebar race",
+          "unit": "px",
+          "default": {
+            "lower": 23.5,
+            "upper": 25.5
+          }
+        }
+      ],
+      "jdg": "f_race_in_jdg"
+    },
+    {
+      "code": "F_RACE_OUT",
+      "label": "F RACE OUT",
+      "type": "edge_width",
+      "group": "race",
+      "side": "front",
+      "path": "pass",
+      "runs_when": "FRONT 1 = Pass",
+      "purpose": "Verifikasi race, stabilitas ukuran",
+      "aliases": [
+        "FRACEOUT",
+        "FRONTRACEOUT",
+        "RACEOUTF",
+        "RACEOUTFRONT",
+        "FRACEOUTWIDTH",
+        "FRACEOUTOK",
+        "FRONTRACEOUTOK"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "f_race_out_w",
+          "label": "Lebar race",
+          "unit": "px",
+          "default": {
+            "lower": 31.0,
+            "upper": 33.0
+          }
+        }
+      ],
+      "jdg": "f_race_out_jdg"
+    },
+    {
+      "code": "R_RACE_IN",
+      "label": "R RACE IN",
+      "type": "edge_width",
+      "group": "race",
+      "side": "rear",
+      "path": "pass",
+      "runs_when": "REAR 1 = Pass",
+      "purpose": "Verifikasi race, stabilitas ukuran",
+      "aliases": [
+        "RRACEIN",
+        "REARRACEIN",
+        "RACEINR",
+        "RACEINREAR",
+        "RRACEINWIDTH",
+        "RRACEINOK",
+        "REARRACEINOK"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "r_race_in_w",
+          "label": "Lebar race",
+          "unit": "px",
+          "default": {
+            "lower": 23.5,
+            "upper": 25.5
+          }
+        }
+      ],
+      "jdg": "r_race_in_jdg"
+    },
+    {
+      "code": "R_RACE_OUT",
+      "label": "R RACE OUT",
+      "type": "edge_width",
+      "group": "race",
+      "side": "rear",
+      "path": "pass",
+      "runs_when": "REAR 1 = Pass",
+      "purpose": "Verifikasi race, stabilitas ukuran",
+      "aliases": [
+        "RRACEOUT",
+        "REARRACEOUT",
+        "RACEOUTR",
+        "RACEOUTREAR",
+        "RRACEOUTWIDTH",
+        "RRACEOUTOK",
+        "REARRACEOUTOK"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "r_race_out_w",
+          "label": "Lebar race",
+          "unit": "px",
+          "default": {
+            "lower": 31.0,
+            "upper": 33.0
+          }
+        }
+      ],
+      "jdg": "r_race_out_jdg"
+    },
+    {
+      "code": "F_RACE_IN_NG",
+      "label": "F RACE IN NG",
+      "type": "edge_width",
+      "group": "race",
+      "side": "front",
+      "path": "fail",
+      "runs_when": "FRONT 1 = Fail",
+      "purpose": "Deteksi OK*",
+      "aliases": [
+        "FRACEINNG",
+        "FRONTRACEINNG",
+        "RACEINNGF",
+        "RACEINNGFRONT",
+        "FRACEINNGWIDTH"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "f_race_in_ng_w",
+          "label": "Lebar race",
+          "unit": "px",
+          "default": {
+            "lower": 23.5,
+            "upper": 25.5
+          }
+        }
+      ],
+      "jdg": "f_race_in_ng_jdg"
+    },
+    {
+      "code": "F_RACE_OUT_NG",
+      "label": "F RACE OUT NG",
+      "type": "edge_width",
+      "group": "race",
+      "side": "front",
+      "path": "fail",
+      "runs_when": "FRONT 1 = Fail",
+      "purpose": "Deteksi OK*",
+      "aliases": [
+        "FRACEOUTNG",
+        "FRONTRACEOUTNG",
+        "RACEOUTNGF",
+        "RACEOUTNGFRONT",
+        "FRACEOUTNGWIDTH"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "f_race_out_ng_w",
+          "label": "Lebar race",
+          "unit": "px",
+          "default": {
+            "lower": 31.0,
+            "upper": 33.0
+          }
+        }
+      ],
+      "jdg": "f_race_out_ng_jdg"
+    },
+    {
+      "code": "R_RACE_IN_NG",
+      "label": "R RACE IN NG",
+      "type": "edge_width",
+      "group": "race",
+      "side": "rear",
+      "path": "fail",
+      "runs_when": "REAR 1 = Fail",
+      "purpose": "Deteksi OK*",
+      "aliases": [
+        "RRACEINNG",
+        "REARRACEINNG",
+        "RACEINNGR",
+        "RACEINNGREAR",
+        "RRACEINNGWIDTH"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "r_race_in_ng_w",
+          "label": "Lebar race",
+          "unit": "px",
+          "default": {
+            "lower": 23.5,
+            "upper": 25.5
+          }
+        }
+      ],
+      "jdg": "r_race_in_ng_jdg"
+    },
+    {
+      "code": "R_RACE_OUT_NG",
+      "label": "R RACE OUT NG",
+      "type": "edge_width",
+      "group": "race",
+      "side": "rear",
+      "path": "fail",
+      "runs_when": "REAR 1 = Fail",
+      "purpose": "Deteksi OK*",
+      "aliases": [
+        "RRACEOUTNG",
+        "REARRACEOUTNG",
+        "RACEOUTNGR",
+        "RACEOUTNGREAR",
+        "RRACEOUTNGWIDTH"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "r_race_out_ng_w",
+          "label": "Lebar race",
+          "unit": "px",
+          "default": {
+            "lower": 31.0,
+            "upper": 33.0
+          }
+        }
+      ],
+      "jdg": "r_race_out_ng_jdg"
+    },
+    {
+      "code": "INTENSITY",
+      "label": "INTENSITY REF",
+      "type": "intensity",
+      "group": "tambahan",
+      "runs_when": "Selalu, tanpa centang Total Status",
+      "purpose": "Indikator lighting dan kotoran",
+      "optional": true,
+      "aliases": [
+        "INTENSITY",
+        "INTENSITYREF",
+        "INTENSITAS",
+        "INTENSITYREFERENCE",
+        "REFINTENSITY",
+        "INTENSITYREFERENSI"
+      ],
+      "metrics": [
+        {
+          "key": "value",
+          "column": "intensity_ref",
+          "label": "Intensitas",
+          "unit": "gray",
+          "default": {
+            "lower": 150.0,
+            "upper": 220.0
+          }
+        }
+      ],
+      "jdg": null
+    }
+  ]
+}

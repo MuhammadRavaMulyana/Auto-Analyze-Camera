@@ -1,0 +1,86 @@
+{
+  "_comment": "Konfigurasi engine analisis. Dipakai bersama oleh Python (analyzer) dan Laravel (tampilan). Angka pemicu aturan adalah usulan awal PRD dan disetel saat trial.",
+  "shifts": {
+    "shift1_start": "07:30",
+    "shift2_start": "20:00",
+    "labels": {
+      "shift1": "Shift 1",
+      "shift2": "Shift 2",
+      "day": "Harian (2 Shift)"
+    }
+  },
+  "defaults": {
+    "program_rev": "SA Rev 02",
+    "model": "-",
+    "jig_count": 11,
+    "derive_jig_from_counter": false
+  },
+  "parser": {
+    "header_scan_rows": 40,
+    "null_tokens": ["", "-", "--", "NA", "N/A", "NAN", "NULL", "NONE", "#N/A", "NOTEXECUTED", "NOT EXECUTED", "SKIP", "*"],
+    "pass_tokens": ["OK", "PASS", "P", "GO", "G", "GOOD", "TRUE", "LOLOS", "O"],
+    "fail_tokens": ["NG", "FAIL", "F", "NOGO", "NO GO", "N", "BAD", "FALSE", "GAGAL", "X"],
+    "numeric_judgement": {"1": "pass", "0": "fail"},
+    "_numeric_judgement_note": "Arti angka 1/0 pada kolom judgement dikonfirmasi saat Fase 0 (Data Output VS Creator)."
+  },
+  "analysis": {
+    "baseline_days": 14,
+    "baseline_min_parts": 200
+  },
+  "rules": {
+    "R1": {
+      "name": "Lonjakan",
+      "condition": "1 nilai di luar rata-rata ± 3σ dari 100 part terakhir",
+      "cause": "Tetesan oli atau benda asing",
+      "window": 100, "min_window": 30, "sigma": 3.0,
+      "min_points": 3, "alpha": 0.001, "extreme_sigma": 5.0
+    },
+    "R2": {
+      "name": "Drift",
+      "condition": "8 nilai berturut-turut di satu sisi garis tengah, atau rata-rata bergeser lebih dari 1σ dari baseline",
+      "cause": "Kerak atau penurunan lighting",
+      "run_length": 8, "subgroup_size": 25, "min_effect_sigma": 0.5, "mean_shift_sigma": 1.0, "min_parts": 30
+    },
+    "R3": {
+      "name": "Mepet threshold",
+      "condition": "Lebih dari 5% part berada dalam ±5% dari nilai threshold",
+      "cause": "Setting threshold atau variasi part",
+      "band_pct": 5.0, "max_pct_parts": 5.0, "min_parts": 30
+    },
+    "R4": {
+      "name": "Bergeser bersamaan",
+      "condition": "3 tool atau lebih berubah pada jam yang sama",
+      "cause": "Lighting atau kondisi kamera",
+      "z": 1.0, "min_tools": 3, "min_parts_per_hour": 10, "min_share_per_hour": 0.2
+    },
+    "R5": {
+      "name": "Pola per jig",
+      "condition": "Rata-rata EDGE X/Y satu jig berbeda lebih dari 2σ dari jig lain",
+      "cause": "Centering atau jig tidak seragam",
+      "sigma": 2.0, "min_parts_per_jig": 10
+    },
+    "R6": {
+      "name": "Pola jam (siang vs malam)",
+      "condition": "Rata-rata siang (Shift 1) dan malam (Shift 2) berbeda lebih dari 1σ",
+      "cause": "Cahaya luar",
+      "sigma": 1.0, "min_parts": 30
+    },
+    "R7": {
+      "name": "OK* naik",
+      "condition": "Jumlah OK* per shift lebih dari 2× baseline",
+      "cause": "AI drift, perlu tambah datasheet",
+      "ratio": 2.0, "min_count": 3
+    },
+    "R8": {
+      "name": "Komposisi SET berubah",
+      "condition": "Proporsi SET 2–4 naik lebih dari 2× baseline",
+      "cause": "Miss handling atau routing salah baca",
+      "ratio": 2.0, "min_parts": 50
+    },
+    "R9": {
+      "name": "Audit logika",
+      "condition": "Total Status hasil hitung ulang berbeda dengan Total Status kamera",
+      "cause": "Centang Total Status atau Execute Condition salah"
+    }
+  }
+}

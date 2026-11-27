@@ -1,0 +1,5 @@
+# Engine analisis kamera (Python 3.10+)
+pandas>=2.1
+numpy>=1.26
+openpyxl>=3.1
+PyMySQL>=1.1
