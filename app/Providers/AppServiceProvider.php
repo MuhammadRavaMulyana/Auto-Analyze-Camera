@@ -29,9 +29,8 @@ class AppServiceProvider extends ServiceProvider
                         ['route' => 'logs', 'label' => 'Data Logging Part', 'icon' => 'list', 'color' => 'teal'],
                     ]],
                     ['label' => 'Monitoring', 'items' => [
-                        ['route' => 'monitoring', 'label' => 'Grafik Nilai Part', 'icon' => 'ruler', 'color' => 'green', 'hash' => 'part'],
-                        ['route' => 'monitoring', 'label' => 'Grafik Posisi X, Y', 'icon' => 'crosshair', 'color' => 'green', 'hash' => 'xy'],
-                        ['route' => 'monitoring', 'label' => 'Grafik AI Classification', 'icon' => 'cpu', 'color' => 'green', 'hash' => 'ai'],
+                        ['route' => 'monitoring', 'label' => 'Visualisasi Data', 'icon' => 'bar-chart', 'color' => 'green'],
+                
                     ]],
                     ['label' => 'Analisa', 'items' => [
                         ['route' => 'analysis', 'label' => 'Analisa Shift & Harian', 'icon' => 'calendar-clock', 'color' => 'red'],

@@ -15,6 +15,7 @@ Route::get('/upload', [UploadController::class, 'index'])->name('upload');
 Route::post('/upload', [UploadController::class, 'store'])->name('upload.store');
 Route::get('/logs', [PartController::class, 'logs'])->name('logs');
 Route::get('/monitoring', [MonitoringController::class, 'index'])->name('monitoring');
+Route::view('/visualisasi', 'pages.visualisasi')->name('visualisasi');
 Route::get('/analysis', [AnalysisController::class, 'index'])->name('analysis');
 Route::get('/export', [ExportController::class, 'index'])->name('export');
 Route::get('/export/{export}/download', [ExportController::class, 'download'])->name('export.download');

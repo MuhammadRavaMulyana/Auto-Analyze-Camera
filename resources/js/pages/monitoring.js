@@ -7,15 +7,11 @@ import { sevChip, statusChip, toast } from '../lib/ui.js';
 
 const cfg = pageData('monitoring-config') || {};
 const url = new URL(window.location.href);
-const PART_TOOLS = $$('#part-tools [data-tool]').map((b) => b.dataset.tool);
-const AI_TOOLS = $$('#ai-tools [data-tool]').map((b) => b.dataset.tool);
 
 const state = {
     date: url.searchParams.get('date') || cfg.date,
     scope: url.searchParams.get('scope') || cfg.scope || 'day',
     model: url.searchParams.get('model') || '*',
-    partTool: PART_TOOLS.includes(url.searchParams.get('tool')) ? url.searchParams.get('tool') : (PART_TOOLS.includes(cfg.tool) ? cfg.tool : 'PART'),
-    aiTool: AI_TOOLS.includes(url.searchParams.get('ai')) ? url.searchParams.get('ai') : 'FRONT_1',
 };
 const charts = {};
 let overview = null;
@@ -24,8 +20,8 @@ function syncUrl() {
     const u = new URL(window.location.href);
     u.searchParams.set('date', state.date);
     u.searchParams.set('scope', state.scope);
-    u.searchParams.set('tool', state.partTool);
-    u.searchParams.set('ai', state.aiTool);
+    u.searchParams.delete('tool');
+    u.searchParams.delete('ai');
     if (state.model && state.model !== '*') u.searchParams.set('model', state.model);
     else u.searchParams.delete('model');
     history.replaceState(null, '', u);
@@ -179,155 +175,10 @@ function renderOverview(ov) {
         dot.style.background = worst === 'critical' ? C.critical : worst === 'warning' ? C.warning : worst === 'info' ? C.s1 : '#334155';
         b.title = fs.length ? fs.map((f) => `${f.rule}: ${f.title}`).join('\n') : 'Tidak ada temuan';
     });
-
-    renderAiClasses(ov);
-    renderAiHealth(sum.ai_health || []);
-    renderJigs(ov.jigs || []);
 }
 
 function kpi(k, v, s, ic) {
     return el('div', { class: 'kpi' }, el('div', { class: 'k' }, ic ? icon(ic, 14) : null, k), el('div', { class: 'v' }, v), el('div', { class: 's' }, s));
-}
-
-/* ------------------------------------------------------------------ nilai part */
-async function loadPart() {
-    $$('#part-tools .tool-chip').forEach((b) => b.classList.toggle('active', b.dataset.tool === state.partTool));
-    const s = await getJSON('/api/monitoring/series', { date: state.date, scope: state.scope, model: state.model, tool: state.partTool });
-    const m = s.metrics[0];
-    const pts = toPoints(s, m.key);
-    const canvas = $('#part-run');
-    charts['part-run'] = destroy(charts['part-run']);
-    charts['part-hist'] = destroy(charts['part-hist']);
-    clear($('#part-title')).append(icon('ruler', 16), `${s.tool.label} · ${s.tool.type === 'intensity' ? 'Intensity' : 'Edge Width'}`);
-    $('#part-sub').textContent = `${s.tool.purpose} · jalan saat: ${s.tool.runs_when} · ${fmtInt(pts.length)} part`;
-    emptyOverlay(canvas, !pts.length);
-    emptyOverlay($('#part-hist'), !pts.length, '');
-    const failMode = failModeOf(s.tool);
-    if (pts.length) {
-        charts['part-run'] = runChart(canvas, { window: s.window, isDay: isDay(), points: pts, spikeIds: new Set(m.spike_ids), stats: m.stats, threshold: m.threshold, unit: m.unit, yTitle: `${m.label} (${m.unit})`, revisions: s.revisions, onPick: showPart, failMode });
-        charts['part-hist'] = histogram($('#part-hist'), { values: pts.map((p) => p.y), threshold: m.threshold, stats: m.stats, unit: m.unit, outsideColor: FAIL_STYLE[failMode].color });
-    }
-    clear($('#part-legend')).append(runLegend(s, failMode));
-    statTiles($('#part-tiles'), m, overview?.run?.parts_count, failMode);
-    findingsList($('#part-findings'), s.findings);
-}
-
-/* ------------------------------------------------------------------ posisi XY */
-async function loadXY() {
-    const s = await getJSON('/api/monitoring/series', { date: state.date, scope: state.scope, model: state.model, tool: 'EDGE' });
-    const mx = s.metrics.find((m) => m.key === 'x');
-    const my = s.metrics.find((m) => m.key === 'y');
-    const px = toPoints(s, 'x');
-    const py = toPoints(s, 'y');
-    for (const [id, m, pts, sub, tiles] of [['x-run', mx, px, '#x-sub', '#x-tiles'], ['y-run', my, py, '#y-sub', '#y-tiles']]) {
-        charts[id] = destroy(charts[id]);
-        const canvas = $(`#${id}`);
-        emptyOverlay(canvas, !pts.length);
-        if (pts.length) charts[id] = runChart(canvas, { window: s.window, isDay: isDay(), points: pts, spikeIds: new Set(m.spike_ids), stats: m.stats, threshold: m.threshold, unit: m.unit, yTitle: `${m.label} (${m.unit})`, revisions: s.revisions, onPick: showPart });
-        $(sub).textContent = `EDGE (Edge Position) · acuan posisi frame · ${fmtInt(pts.length)} part`;
-        statTiles($(tiles), m, overview?.run?.parts_count);
-    }
-    clear($('#xy-legend')).append(runLegend(s));
-
-    const cols = s.columns;
-    const ix = cols.indexOf('x');
-    const iy = cols.indexOf('y');
-    const sp = s.points.filter((p) => p[ix] !== null && p[iy] !== null).map((p) => ({ x: p[ix], y: p[iy], t: p[0], id: p[1], jdg: p[2], jig: p[4], shift: p[5] }));
-    charts['xy-scatter'] = destroy(charts['xy-scatter']);
-    emptyOverlay($('#xy-scatter'), !sp.length);
-    if (sp.length) charts['xy-scatter'] = scatterXY($('#xy-scatter'), { points: sp, isDay: isDay(), thrX: mx.threshold, thrY: my.threshold, onPick: showPart });
-    findingsList($('#xy-findings'), s.findings);
-}
-
-function renderJigs(jigs) {
-    charts['jig-bar'] = destroy(charts['jig-bar']);
-    const canvas = $('#jig-bar');
-    emptyOverlay(canvas, !jigs.length, 'Nomor jig tidak tersedia di data (kolom Jig).');
-    const tbl = $('#jig-table');
-    clear(tbl);
-    clear($('#jig-legend'));
-    if (!jigs.length) return;
-    const tot = jigs.reduce((a, j) => a + Number(j.n), 0);
-    const mx = jigs.reduce((a, j) => a + Number(j.x) * Number(j.n), 0) / tot;
-    const my = jigs.reduce((a, j) => a + Number(j.y) * Number(j.n), 0) / tot;
-    const labels = jigs.map((j) => `Jig ${j.jig_no}`);
-    const dx = jigs.map((j) => Number(j.x) - mx);
-    const dy = jigs.map((j) => Number(j.y) - my);
-    charts['jig-bar'] = bars(canvas, {
-        labels,
-        datasets: [{ label: 'Δ X', data: dx, color: C.s1 }, { label: 'Δ Y', data: dy, color: C.s2 }],
-        yTitle: 'Selisih (px)',
-        valueFmt: (v) => fmtSigned(v, 2),
-    });
-    $('#jig-legend').append(legend([{ type: 'rect', color: C.s1, label: 'Δ rata-rata X' }, { type: 'rect', color: C.s2, label: 'Δ rata-rata Y' }]));
-    tbl.append(el('table', { class: 'tbl' },
-        el('thead', {}, el('tr', {}, ...['Jig', 'Part', 'Rata-rata X', 'Rata-rata Y', 'Δ X', 'Δ Y'].map((h, i) => el('th', { class: i ? 'r' : '' }, h)))),
-        el('tbody', {}, jigs.map((j, i) => el('tr', {}, el('td', {}, labels[i]), el('td', { class: 'r' }, fmtInt(j.n)), el('td', { class: 'r' }, fmtNum(j.x, 3)), el('td', { class: 'r' }, fmtNum(j.y, 3)),
-            el('td', { class: 'r' }, fmtSigned(dx[i], 3)), el('td', { class: 'r' }, fmtSigned(dy[i], 3))))),
-    ));
-}
-
-/* ------------------------------------------------------------------ AI */
-async function loadAI() {
-    $$('#ai-tools .tool-chip').forEach((b) => b.classList.toggle('active', b.dataset.tool === state.aiTool));
-    const s = await getJSON('/api/monitoring/series', { date: state.date, scope: state.scope, model: state.model, tool: state.aiTool });
-    const m = s.metrics[0];
-    const pts = toPoints(s, 'score');
-    charts['ai-run'] = destroy(charts['ai-run']);
-    charts['ai-hist'] = destroy(charts['ai-hist']);
-    clear($('#ai-title')).append(icon('cpu', 16), `${s.tool.label} · AI Classification (SET ${s.tool.set})`);
-    $('#ai-sub').textContent = `${s.tool.purpose} · jalan saat: ${s.tool.runs_when} · ${fmtInt(pts.length)} part`;
-    emptyOverlay($('#ai-run'), !pts.length, `Tidak ada part yang dinilai ${s.tool.label} pada periode ini (SET ${s.tool.set} tidak aktif).`);
-    emptyOverlay($('#ai-hist'), !pts.length, '');
-    if (pts.length) {
-        charts['ai-run'] = runChart($('#ai-run'), { window: s.window, isDay: isDay(), points: pts, spikeIds: new Set(m.spike_ids), stats: m.stats, threshold: m.threshold, unit: m.unit, yTitle: 'Skor AI (%)', revisions: s.revisions, onPick: showPart, yMax: 100 });
-        charts['ai-hist'] = histogram($('#ai-hist'), { values: pts.map((p) => p.y), threshold: m.threshold, stats: m.stats, unit: m.unit });
-    }
-    clear($('#ai-legend')).append(runLegend(s));
-    statTiles($('#ai-tiles'), m, overview?.run?.parts_count);
-    findingsList($('#ai-findings'), s.findings);
-}
-
-function renderAiClasses(ov) {
-    const box = clear($('#ai-classes'));
-    const aiStats = (ov.stats || []).filter((s) => s.tool_code.startsWith('FRONT') || s.tool_code.startsWith('REAR'));
-    const rows = aiStats.filter((s) => s.extra?.classes && Object.keys(s.extra.classes).length);
-    if (!rows.length) {
-        box.append(el('div', { class: 'note' }, 'Belum ada data kelas AI.'));
-        return;
-    }
-    const classColor = (c) => (/^(OK|PASS|GOOD)$/i.test(c) ? C.good : /^(NG|FAIL|BAD)$/i.test(c) ? C.critical : C.s1);
-    const allClasses = [...new Set(rows.flatMap((r) => Object.keys(r.extra.classes)))];
-    for (const r of rows) {
-        const cls = r.extra.classes;
-        const total = Object.values(cls).reduce((a, b) => a + b, 0);
-        box.append(el('div', { style: { display: 'grid', gridTemplateColumns: '84px 1fr 150px', gap: '10px', alignItems: 'center', marginBottom: '9px' } },
-            el('b', {}, r.tool_code.replace('_', ' ')),
-            segbar(allClasses.map((c) => ({ label: c, value: cls[c] || 0, color: classColor(c) })), { thin: true }),
-            el('span', { class: 'note num', style: { textAlign: 'right' } }, allClasses.map((c) => `${c} ${fmtInt(cls[c] || 0)}`).join(' · '), ` / ${fmtInt(total)}`)));
-    }
-    box.append(legend(allClasses.map((c) => ({ type: 'rect', color: classColor(c), label: `Kelas ${c}` }))));
-}
-
-function renderAiHealth(rows) {
-    const box = clear($('#ai-health'));
-    if (!rows.length) {
-        box.append(el('div', { class: 'tbl-empty' }, 'Belum ada data.'));
-        return;
-    }
-    box.append(el('table', { class: 'tbl' },
-        el('thead', {}, el('tr', {}, ...['SET', 'Part', 'Skor FRONT', 'Skor REAR', 'FRONT OK*', 'FRONT NG', 'REAR OK*', 'REAR NG'].map((h, i) => el('th', { class: i ? 'r' : '' }, h)))),
-        el('tbody', {}, rows.map((r) => el('tr', {},
-            el('td', {}, el('span', { class: 'chip chip-set' }, `SET ${r.set}`), r.set > 1 ? el('span', { class: 'note' }, '  AI saja') : el('span', { class: 'note' }, '  AI + race')),
-            el('td', { class: 'r' }, fmtInt(r.parts)),
-            el('td', { class: 'r' }, fmtNum(r.front_score, 2)),
-            el('td', { class: 'r' }, fmtNum(r.rear_score, 2)),
-            el('td', { class: `r ${r.front['OK*'] ? 'cell-warn' : ''}` }, fmtInt(r.front['OK*'])),
-            el('td', { class: `r ${r.front.NG ? 'cell-bad' : ''}` }, fmtInt(r.front.NG)),
-            el('td', { class: `r ${r.rear['OK*'] ? 'cell-warn' : ''}` }, fmtInt(r.rear['OK*'])),
-            el('td', { class: `r ${r.rear.NG ? 'cell-bad' : ''}` }, fmtInt(r.rear.NG)),
-        ))),
-    ));
 }
 
 /* ------------------------------------------------------------------ orkestrasi */
@@ -340,7 +191,6 @@ async function loadAll() {
         const ov = await getJSON('/api/monitoring/overview', { date: state.date, scope: state.scope, model: state.model });
         if (seq !== loadSeq) return;
         renderOverview(ov);
-        await Promise.all([loadPart(), loadXY(), loadAI()]);
     } catch (e) {
         toast(`Gagal memuat grafik: ${e.message}`, 'err', 7000);
     } finally {
@@ -372,29 +222,6 @@ function initControls() {
 
     $('#f-model').addEventListener('change', (e) => { state.model = e.target.value; loadAll(); });
 
-    $$('#part-tools [data-tool]').forEach((b) => b.addEventListener('click', async () => {
-        state.partTool = b.dataset.tool;
-        syncUrl();
-        $('#part-card').classList.add('chart-loading');
-        try { await loadPart(); } catch (e) { toast(e.message, 'err'); } finally { $('#part-card').classList.remove('chart-loading'); }
-    }));
-    $$('#ai-tools [data-tool]').forEach((b) => b.addEventListener('click', async () => {
-        state.aiTool = b.dataset.tool;
-        syncUrl();
-        try { await loadAI(); } catch (e) { toast(e.message, 'err'); }
-    }));
-
-    $$('[data-png]').forEach((b) => b.addEventListener('click', () => {
-        const id = b.dataset.png;
-        const tool = id.startsWith('part') ? state.partTool : id.startsWith('ai') ? state.aiTool : id;
-        downloadPNG(charts[id], `grafik_${tool}_${state.date}_${state.scope}.png`);
-    }));
-
-    $('#jig-table-toggle').addEventListener('click', () => {
-        $('#jig-table').classList.toggle('hidden');
-        $('#jig-chart-box').classList.toggle('hidden');
-    });
-
     $$('[data-export]').forEach((b) => b.addEventListener('click', async () => {
         setBusy(b, true, 'Membuat…');
         try {
@@ -412,7 +239,4 @@ function initControls() {
 export default async function init() {
     initControls();
     await loadAll();
-    if (['#part', '#xy', '#ai'].includes(window.location.hash)) {
-        document.querySelector(window.location.hash)?.scrollIntoView({ block: 'start' });
-    }
 }
