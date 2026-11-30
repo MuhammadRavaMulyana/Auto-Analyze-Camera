@@ -6,6 +6,7 @@ use App\Http\Controllers\ExportController;
 use App\Http\Controllers\MonitoringController;
 use App\Http\Controllers\PartController;
 use App\Http\Controllers\ThresholdController;
+use App\Http\Controllers\TraceController;
 use App\Http\Controllers\UploadController;
 use Illuminate\Support\Facades\Route;
 
@@ -48,4 +49,22 @@ Route::prefix('api')->name('api.')->group(function () {
     Route::get('/thresholds', [ThresholdController::class, 'data'])->name('thresholds');
     Route::post('/thresholds', [ThresholdController::class, 'update'])->name('thresholds.update');
     Route::post('/thresholds/copy', [ThresholdController::class, 'copy'])->name('thresholds.copy');
+
+    // Tracing log mesin Line 1 (kode pos 10-50 x log 0-3)
+    Route::prefix('trace')->name('trace.')->group(function () {
+        Route::post('/batches', [TraceController::class, 'createBatch'])->name('batches.create');
+        Route::post('/batches/{batch}/files', [TraceController::class, 'uploadFiles'])->whereNumber('batch')->name('batches.files');
+        Route::post('/batches/{batch}/process', [TraceController::class, 'process'])->whereNumber('batch')->name('batches.process');
+        Route::get('/batches', [TraceController::class, 'batches'])->name('batches');
+        Route::get('/batches/{batch}', [TraceController::class, 'batch'])->whereNumber('batch')->name('batches.show');
+        Route::delete('/batches/{batch}', [TraceController::class, 'destroyBatch'])->whereNumber('batch')->name('batches.destroy');
+        Route::post('/files/{file}/assign', [TraceController::class, 'assign'])->whereNumber('file')->name('files.assign');
+        Route::get('/files/{file}/download', [TraceController::class, 'download'])->whereNumber('file')->name('files.download');
+        Route::get('/meta', [TraceController::class, 'meta'])->name('meta');
+        Route::get('/search', [TraceController::class, 'search'])->name('search');
+        Route::get('/serial', [TraceController::class, 'serial'])->name('serial');
+        Route::get('/drill', [TraceController::class, 'drill'])->name('drill');
+        Route::get('/table', [TraceController::class, 'table'])->name('table');
+        Route::get('/export', [TraceController::class, 'export'])->name('export');
+    });
 });

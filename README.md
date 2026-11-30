@@ -19,10 +19,13 @@ File CSV/XLSX kamera ──drag & drop──► Laravel (simpan file) ──► 
 
 ## Fitur
 
-1. **Upload & Logging (drag & drop)** — tarik file `.csv / .txt / .xlsx` ke halaman *Upload & Logging* (bisa
-   beberapa file). Log proses muncul baris per baris saat engine bekerja (deteksi delimiter/header, pemetaan kolom,
-   shift, routing SET, audit Total Status, simpan MySQL, auto analysis). Setelah selesai tampil ringkasan file
-   dan **tabel logging per part** (filter shift / hasil / SET, cari counter/file gambar, klik baris → detail 20 tool).
+1. **Upload & Logging Data Mesin + Tracing (Comp Assy Line 1)** — tarik **folder** (mis. `Line1`, bisa bertingkat),
+   beberapa file sekaligus (Ctrl + A), atau 1 file ke halaman *Upload & Logging*. Pos & log tiap file dikenali
+   otomatis, file di-rename ke nama standar + diberi kolom `kode` (10–53), lalu tiap serial masuk database.
+   Di halaman yang sama: **Tracing serial** (alur pos dengan panah + kalimat kesimpulan + alasan data kosong),
+   **drill per kode**, **tabel tracking** format *Log Tracking* (4 baris log per serial) + export Excel, dan
+   **riwayat upload** yang bisa dibuka ulang / dihapus. Lihat [Tracing log mesin Line 1](#tracing-log-mesin-line-1-kode-1053).
+   File CSV kamera Vision AI yang ikut ter-upload tetap diproses ke Monitoring & Analisa seperti sebelumnya.
 2. **Grafik parameter monitoring** — halaman *Parameter Monitoring*:
    * **Nilai part (Edge Width)**: SWASH TO JIG, PART, PART 2, 8 tool race, intensity — run chart per part
      + garis threshold + batas kendali ±3σ + rata-rata bergerak + penanda lonjakan R1, histogram & Cpk.
@@ -136,6 +139,53 @@ sebelumnya (min. 200 part, shift yang sama untuk analisa per shift); bila belum 
 | R8 | Proporsi SET 2–4 > 2× baseline (prioritas tinggi) | Miss handling / routing salah baca |
 | R9 | Total Status hitung ulang ≠ kamera | Centang Total Status / Execute Condition |
 
+## Tracing log mesin Line 1 (kode 10–53)
+
+Standar ada di `analyzer/config/stations.json` (dibaca Python **dan** Laravel; tabel `trace_stations` diisi dari sini).
+
+| Pos (urutan alur) | Log 0 Barcode | Log 1 Request | Log 2 Proses | Log 3 Completed | Catatan log 3 |
+|---|---|---|---|---|---|
+| Weight 1     | 10 | 11 | 12 | 13 | `WEIGHT1` — DC CODE, WEIGHT, serial (tanpa mmdd → tanggal diambil dari log pos yang sama) |
+| Weight 2     | 20 | 21 | 22 | 23 | `Data_fin_wei` — hanya kolom Timbagnan, **tanpa serial** |
+| Camera BT    | 30 | 31 | 32 | 33 | `CAMERA_BOLT_THROUGH` — DC_CODE, LONG, SHORT, **tanpa serial** |
+| PRV          | 40 | 41 | 42 | 43 | `Tightening` — DM01200 = tahun, DM01201 = mmdd, DM01202 = serial |
+| Empty Weight | 50 | 51 | 52 | 53 | belum ada contoh file |
+
+* **Identitas barang** = tanggal QR (`yyyy` + `mmdd` di log) + serial 4 digit (serial reset tiap hari). DC code = atribut.
+* **Nama standar**: `{POS}_MC{log}_{B|R|P|C}_{yymmdd}` — contoh `log004_Request_261124.csv` di folder `PRV/log1`
+  → `PRV_MC1_R_261124.csv`. Bila nama sudah dipakai file lain: akhiran jam (`_095928`) atau `-2`. File standar
+  disimpan di `storage/app/private/trace/standar/{POS}/` dengan kolom tambahan `kode` di paling kanan;
+  file asli tetap disimpan di `storage/app/private/trace/batch_{id}/raw/`.
+* **Pengenalan pos & log (anti meleset)**, berurutan: nama file standar → tanda khas isi file (judul log 3,
+  DM01200–2, DM20814, Timbagnan) → nama folder (`01.Weight1`, `02. Bolt Through`, `log0..3`, …) → **cocok data**
+  (serial + jam ±60 dtk dengan data pos lain yang sudah ada di database) → bila tetap ragu, status
+  **Perlu pilih pos** dan user memilih pos di daftar file. Isi file menang bila bertentangan dengan folder (ada peringatan).
+* **Dilewati**: folder `CSVL1` (data master mesin) dan semua yang berkaitan dengan *camera trustberring* / model CTB.
+* **Jam mesin salah** (tahun 2000, PRV lama): tanggal barang tetap dari QR, jam ditandai tidak valid (tidak dipakai untuk urutan/shift).
+* **Data duplikat** aman: satu catatan unik per (kode, tanggal QR, serial, jam). Upload ulang folder yang sama tidak menggandakan data.
+  Serial yang tercatat > 1× di satu kode = **diulang** (indikasi NG / retry) dan ditandai di tracing & tabel.
+* **Alasan kolom kosong** di tracing: *tidak lewat* (log ada untuk tanggal itu, serial tidak ada) vs *tidak bisa
+  ditrace* (log tidak ada / folder kosong / file tanpa kolom serial / log belum mencakup tanggal itu).
+
+**Tabel database** (migration `2026_11_30_000001_create_trace_tables.php`): `trace_stations` (master kode),
+`trace_batches` (riwayat upload), `trace_files` (nama asli → nama standar, kode, hasil baca per file),
+`trace_events` (1 baris per serial per log mesin — inti tracing), plus view siap baca `v_trace_events` dan
+`v_trace_resume` (1 baris per serial: kode yang dilewati, jam pertama/terakhir).
+
+**Melihat isi database**: phpMyAdmin (XAMPP → Start Apache + MySQL → http://localhost/phpmyadmin → database
+`cam_analyzer`) atau ekstensi VS Code *Database Client* (host 127.0.0.1, port 3306, user root). Mulai dari view
+`v_trace_resume` / `v_trace_events`.
+
+**Kerja tim (Git)**: yang di-push hanya **kode + struktur database** (migration & seed). **Isi database dan file
+upload tidak di-push** (terlalu besar, berubah tiap hari, `storage/app/private` sudah di-ignore). Setelah `git pull`:
+
+```powershell
+php artisan migrate          # membuat / memperbarui tabel trace_* di MySQL masing-masing
+npm run build
+```
+
+lalu upload folder `Line1` sendiri di halaman *Upload & Logging* untuk mengisi data.
+
 ## Perintah engine (manual / terjadwal)
 
 ```powershell
@@ -144,6 +194,9 @@ analyzer\.venv\Scripts\python analyzer\cli.py analyze --date 2026-11-25
 analyzer\.venv\Scripts\python analyzer\cli.py analyze --all
 analyzer\.venv\Scripts\python analyzer\cli.py export  --date 2026-11-25 --scope day --out laporan.xlsx
 analyzer\.venv\Scripts\python analyzer\cli.py watch   --text        # collector folder FTP, lihat bagian berikut
+analyzer\.venv\Scripts\python analyzer\cli.py trace-batch  --batch-id 1               # proses ulang 1 upload log mesin
+analyzer\.venv\Scripts\python analyzer\cli.py trace-assign --file-id 25 --pos PRV      # tetapkan pos file "Perlu pilih pos"
+analyzer\.venv\Scripts\python analyzer\cli.py trace-export --date 2026-11-25 --shift 1 --out tracking.xlsx
 ```
 
 ## Collector otomatis (folder FTP kamera)
@@ -217,6 +270,9 @@ analyzer/cam_analyzer/             parser, sequence, shift, ingest, collector, a
 app/Console/Commands/              camera:collect (collector folder FTP, dijadwalkan di routes/console.php)
 analyzer/config/tools.json         registry 20 tool + threshold default (dibaca Laravel & Python)
 analyzer/config/settings.json      shift, baseline, parameter aturan, token parser
+analyzer/config/stations.json      standar kode tracing 10–53, kata kunci folder, folder yang dilewati
+analyzer/cam_analyzer/trace.py     engine tracing log mesin: deteksi pos/log, rename, kolom kode, simpan, ringkasan
+app/Services/TraceService.php      query tracing serial, drill kode, tabel tracking   (API /api/trace/*)
 database/migrations/               skema MySQL (kolom tool dibangkitkan dari tools.json)
 ```
 

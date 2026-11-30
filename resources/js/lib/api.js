@@ -106,3 +106,66 @@ export function uploadNDJSON(url, file, { onUploadProgress, onMessage } = {}) {
         xhr.send(fd);
     });
 }
+
+/** POST tanpa body file, lalu baca respons NDJSON bertahap (log proses engine). */
+export async function postNDJSON(url, onMessage) {
+    const res = await fetch(url, { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf(), Accept: 'application/x-ndjson, application/json' } });
+    if (!res.ok || !res.body) {
+        let msg = `Server error (HTTP ${res.status})`;
+        try {
+            msg = firstError(await res.json()) || msg;
+        } catch {
+            /* bukan JSON */
+        }
+        throw new Error(msg);
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+        const { value, done } = await reader.read();
+        if (value) buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, i).trim();
+            buf = buf.slice(i + 1);
+            if (!line) continue;
+            try {
+                onMessage(JSON.parse(line));
+            } catch {
+                onMessage({ type: 'log', level: 'info', msg: line });
+            }
+        }
+        if (done) break;
+    }
+    if (buf.trim()) {
+        try {
+            onMessage(JSON.parse(buf.trim()));
+        } catch {
+            /* sisa tidak lengkap */
+        }
+    }
+}
+
+/** Kirim FormData dengan progress upload (XHR) dan balikan JSON. */
+export function postForm(url, formData, onProgress) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url);
+        xhr.setRequestHeader('X-CSRF-TOKEN', csrf());
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded, e.total);
+        xhr.onload = () => {
+            let data = null;
+            try {
+                data = JSON.parse(xhr.responseText);
+            } catch {
+                /* bukan JSON */
+            }
+            if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+            else reject(new Error(firstError(data) || (xhr.status === 413 ? 'File terlalu besar untuk server (post_max_size).' : `Upload gagal (HTTP ${xhr.status})`)));
+        };
+        xhr.onerror = () => reject(new Error('Koneksi ke server terputus.'));
+        xhr.send(formData);
+    });
+}

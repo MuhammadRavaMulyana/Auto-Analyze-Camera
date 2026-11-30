@@ -131,6 +131,45 @@ def cmd_watch(args) -> int:
         return 0
 
 
+def cmd_trace_batch(args) -> int:
+    from cam_analyzer import emit, trace
+    from cam_analyzer.db import connect
+
+    conn = connect()
+    try:
+        s = trace.run_batch(conn, args.batch_id)
+        emit.result({"ok": True, "batch_id": args.batch_id, "summary": s})
+        return 0
+    finally:
+        conn.close()
+
+
+def cmd_trace_assign(args) -> int:
+    from cam_analyzer import emit, trace
+    from cam_analyzer.db import connect
+
+    conn = connect()
+    try:
+        r = trace.assign_pos(conn, args.file_id, args.pos.upper())
+        emit.result({"ok": True, **r})
+        return 0
+    finally:
+        conn.close()
+
+
+def cmd_trace_export(args) -> int:
+    from cam_analyzer import emit, trace
+    from cam_analyzer.db import connect
+
+    conn = connect()
+    try:
+        info = trace.export_tracking(conn, _parse_date(args.date), args.shift, Path(args.out))
+        emit.result({"ok": True, **info})
+        return 0
+    finally:
+        conn.close()
+
+
 def main(argv=None) -> int:
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -171,9 +210,22 @@ def main(argv=None) -> int:
     pw.add_argument("--no-analyze", action="store_true", help="simpan data saja, tanpa auto analysis")
     pw.add_argument("--text", action="store_true", help="log teks biasa (terminal / file log), bukan NDJSON")
 
+    tb = sub.add_parser("trace-batch", help="tracing log mesin: proses semua file dari 1 upload (trace_batches)")
+    tb.add_argument("--batch-id", type=int, required=True)
+
+    ta = sub.add_parser("trace-assign", help="tracing: tetapkan pos file yang belum bisa dikenali lalu proses ulang")
+    ta.add_argument("--file-id", type=int, required=True)
+    ta.add_argument("--pos", required=True, choices=["W1", "W2", "CBT", "PRV", "EW", "w1", "w2", "cbt", "prv", "ew"])
+
+    tx = sub.add_parser("trace-export", help="tracing: export tabel tracking (format Log Tracking) ke Excel")
+    tx.add_argument("--date", required=True, help="tanggal QR YYYY-MM-DD")
+    tx.add_argument("--shift", type=int, choices=[1, 2])
+    tx.add_argument("--out", required=True)
+
     args = p.parse_args(argv)
     handlers = {"check": cmd_check, "ingest": cmd_ingest, "analyze": cmd_analyze, "export": cmd_export,
-                "watch": cmd_watch}
+                "watch": cmd_watch, "trace-batch": cmd_trace_batch, "trace-assign": cmd_trace_assign,
+                "trace-export": cmd_trace_export}
     try:
         return handlers[args.cmd](args)
     except Exception as exc:  # noqa: BLE001
