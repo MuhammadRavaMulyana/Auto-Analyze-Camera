@@ -297,7 +297,7 @@
         var raw = data.map(function (r) { return r[ch.code]; });
         var det = detCode ? data.map(function (r) { return r[detCode]; }) : null;
         var vals = raw.map(function (v, i) {
-            if (v === null) return null;
+            if (v === null || v === undefined) return null;               // kode W tidak ada di data = kosong
             if (ch.kind !== 'det' && v === 0) return null;                 // nilai 0 = tidak ada data (sama seperti halaman lama)
             if (ch.kind === 'pos' && det && det[i] === 0) return null;     // tidak terdeteksi → kosong
             return v;
@@ -346,6 +346,10 @@
         svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
         while (svg.firstChild) svg.removeChild(svg.firstChild);
         var ok = st.vals.filter(function (v) { return v !== null; });
+        if (!ok.length) {
+            el('text', {x:W / 2, y:H / 2, 'text-anchor':'middle'}, svg).textContent = 'Tidak ada data untuk kode ' + ch.code;
+            return;
+        }
         var lo, hi;
         if (ch.kind === 'det') { lo = 0; hi = 1; }
         else if (!ok.length) { lo = 0; hi = 1; }
