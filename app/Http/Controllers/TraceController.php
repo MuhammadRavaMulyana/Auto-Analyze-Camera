@@ -161,25 +161,76 @@ class TraceController extends Controller
         return $out;
     }
 
-    public function destroyBatch(int $batch): JsonResponse
+    /**
+     * Hapus satu upload beserta file & catatan serialnya.
+     * Respons NDJSON bertahap: {"type":"progress","pct":0-100,"msg":...} lalu {"type":"result","ok":...}.
+     * Catatan serial dihapus per 5.000 baris supaya progres nyata dan tabel tidak terkunci lama.
+     * Kalau terputus di tengah, status batch tetap "deleting" dan tombol Hapus bisa diklik lagi (aman diulang).
+     */
+    public function destroyBatch(int $batch): StreamedResponse
     {
-        $files = DB::table('trace_files')->where('batch_id', $batch)->get(['id', 'file_hash', 'standard_path']);
-        $hashes = $files->pluck('file_hash')->unique()->all();
-        DB::table('trace_batches')->where('id', $batch)->delete(); // file & event ikut terhapus (cascade)
-        Storage::disk('local')->deleteDirectory("trace/batch_{$batch}");
-        foreach ($files->pluck('standard_path')->filter()->unique() as $std) {
-            if (! DB::table('trace_files')->where('standard_path', $std)->exists()) {
-                Storage::disk('local')->delete($std);
-            }
-        }
-        // file identik di upload lain: proses ulang agar event-nya tidak ikut hilang
-        $others = DB::table('trace_files')->whereIn('file_hash', $hashes)->whereIn('status', ['ok', 'tanpa_serial'])->get(['id', 'batch_id']);
-        foreach ($others->groupBy('batch_id') as $bid => $list) {
-            DB::table('trace_files')->whereIn('id', $list->pluck('id'))->update(['status' => 'uploaded']);
-            $this->analyzer->run(['trace-batch', '--batch-id', (string) $bid], null, 3600);
-        }
+        abort_unless(DB::table('trace_batches')->where('id', $batch)->exists(), 404, 'Upload tidak ditemukan (mungkin sudah dihapus).');
 
-        return response()->json(['ok' => true, 'reprocessed_batches' => $others->pluck('batch_id')->unique()->values()]);
+        return response()->stream(function () use ($batch) {
+            @set_time_limit(0);
+            @ignore_user_abort(true);
+            while (ob_get_level() > 0 && ! app()->runningUnitTests()) { // tes menangkap output lewat buffer
+                @ob_end_flush();
+            }
+            $send = function (array $msg): void {
+                echo json_encode($msg, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)."\n";
+                if (ob_get_level() > 0) {
+                    @ob_flush();
+                }
+                flush();
+            };
+            $step = fn (int $pct, string $msg) => $send(['type' => 'progress', 'pct' => $pct, 'msg' => $msg]);
+            $t0 = microtime(true);
+            try {
+                DB::table('trace_batches')->where('id', $batch)->update(['status' => 'deleting', 'updated_at' => now()]);
+                $files = DB::table('trace_files')->where('batch_id', $batch)->get(['id', 'file_hash', 'standard_path']);
+                $fileIds = $files->pluck('id')->all();
+                $hashes = $files->pluck('file_hash')->unique()->all();
+                $total = $fileIds ? DB::table('trace_events')->whereIn('file_id', $fileIds)->count() : 0;
+                $step(5, 'Menghitung data: '.number_format(count($fileIds), 0, ',', '.').' file, '.number_format($total, 0, ',', '.').' catatan serial.');
+
+                $done = 0;
+                while ($fileIds) {
+                    $ids = DB::table('trace_events')->whereIn('file_id', $fileIds)->limit(5000)->pluck('id')->all();
+                    if (! $ids) {
+                        break;
+                    }
+                    $done += DB::table('trace_events')->whereIn('id', $ids)->delete();
+                    $step(5 + (int) floor(75 * $done / max(1, $total)), 'Menghapus catatan serial '.number_format($done, 0, ',', '.').' / '.number_format($total, 0, ',', '.').'…');
+                }
+                $step(80, 'Catatan serial terhapus. Menghapus data file & riwayat upload…');
+                DB::table('trace_files')->where('batch_id', $batch)->delete();
+                DB::table('trace_batches')->where('id', $batch)->delete();
+
+                $step(88, 'Menghapus file mentah & file standar dari server…');
+                Storage::disk('local')->deleteDirectory("trace/batch_{$batch}");
+                foreach ($files->pluck('standard_path')->filter()->unique() as $std) {
+                    if (! DB::table('trace_files')->where('standard_path', $std)->exists()) {
+                        Storage::disk('local')->delete($std);
+                    }
+                }
+
+                // file identik di upload lain: proses ulang agar catatannya tidak ikut hilang
+                $others = $hashes ? DB::table('trace_files')->whereIn('file_hash', $hashes)->whereIn('status', ['ok', 'tanpa_serial'])->get(['id', 'batch_id']) : collect();
+                foreach ($others->groupBy('batch_id') as $bid => $list) {
+                    $step(92, "File yang sama juga ada di upload #{$bid} — memproses ulang upload itu agar datanya tetap lengkap…");
+                    DB::table('trace_files')->whereIn('id', $list->pluck('id'))->update(['status' => 'uploaded']);
+                    $this->analyzer->run(['trace-batch', '--batch-id', (string) $bid], null, 3600);
+                }
+
+                $step(100, 'Selesai.');
+                $send(['type' => 'result', 'ok' => true, 'files' => count($fileIds), 'events' => $done,
+                    'reprocessed_batches' => $others->pluck('batch_id')->unique()->values(), 'duration_ms' => (int) ((microtime(true) - $t0) * 1000)]);
+            } catch (\Throwable $e) {
+                report($e);
+                $send(['type' => 'result', 'ok' => false, 'error' => $e->getMessage()]);
+            }
+        }, 200, ['Content-Type' => 'application/x-ndjson; charset=utf-8', 'Cache-Control' => 'no-cache, no-store', 'X-Accel-Buffering' => 'no']);
     }
 
     public function assign(Request $request, int $file): JsonResponse

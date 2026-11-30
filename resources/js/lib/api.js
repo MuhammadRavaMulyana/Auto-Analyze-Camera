@@ -107,9 +107,9 @@ export function uploadNDJSON(url, file, { onUploadProgress, onMessage } = {}) {
     });
 }
 
-/** POST tanpa body file, lalu baca respons NDJSON bertahap (log proses engine). */
-export async function postNDJSON(url, onMessage) {
-    const res = await fetch(url, { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf(), Accept: 'application/x-ndjson, application/json' } });
+/** POST (atau DELETE) tanpa body file, lalu baca respons NDJSON bertahap (log/progres proses). */
+export async function postNDJSON(url, onMessage, { method = 'POST' } = {}) {
+    const res = await fetch(url, { method, headers: { 'X-CSRF-TOKEN': csrf(), Accept: 'application/x-ndjson, application/json' } });
     if (!res.ok || !res.body) {
         let msg = `Server error (HTTP ${res.status})`;
         try {

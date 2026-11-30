@@ -495,6 +495,7 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .modal { width: min(1080px, 100%); max-height: calc(100vh - 48px); overflow: auto; background: #0f1828; border: 1px solid var(--border-2); border-radius: 18px; box-shadow: var(--shadow); }
 .modal-head { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; background: #0f1828; border-bottom: 1px solid var(--border); }
 .modal-head h3 { margin: 0; font-size: 16px; font-weight: 900; }
+.modal [hidden] { display: none !important; } /* tombol tutup disembunyikan saat proses berjalan */
 .modal-body { padding: 18px; }
 .toasts { position: fixed; right: 18px; bottom: 22px; z-index: 130; display: flex; flex-direction: column; gap: 8px; }
 .toast { min-width: 280px; max-width: 420px; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #111b2d; border: 1px solid var(--border-2); box-shadow: var(--shadow); font-size: 13px; animation: toast-in .2s ease; }

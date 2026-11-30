@@ -2,7 +2,7 @@ import '../../css/trace.css';
 import { getJSON, postForm, postNDJSON, sendJSON } from '../lib/api.js';
 import { $, $$, append, clear, el, icon } from '../lib/dom.js';
 import { fmtBytes, fmtDT, fmtInt } from '../lib/format.js';
-import { confirmDialog, toast } from '../lib/ui.js';
+import { closeModal, confirmDialog, openModal, toast } from '../lib/ui.js';
 
 const ALLOWED = ['csv', 'txt', 'xlsx', 'xlsm'];
 const CHUNK_FILES = 15;
@@ -723,7 +723,7 @@ async function loadHistory(page = histPage) {
                     });
                     const del = el('button', { class: 'btn xs btn-danger', type: 'button' }, icon('trash', 13), 'Hapus');
                     del.addEventListener('click', () => deleteBatch(b));
-                    const st = { done: ['chip-ok', 'Selesai'], needs_input: ['chip-okstar', 'Perlu pilih pos'], processing: ['chip-info', 'Proses'], uploading: ['chip-muted', 'Upload'], failed: ['chip-ng', 'Gagal'] }[b.status] || ['chip-muted', b.status];
+                    const st = { done: ['chip-ok', 'Selesai'], needs_input: ['chip-okstar', 'Perlu pilih pos'], processing: ['chip-info', 'Proses'], uploading: ['chip-muted', 'Upload'], failed: ['chip-ng', 'Gagal'], deleting: ['chip-ng', 'Hapus terputus — klik Hapus lagi'] }[b.status] || ['chip-muted', b.status];
                     return el('tr', {},
                         el('td', { class: 'muted' }, String(b.id)), el('td', {}, el('b', {}, b.label)), el('td', {}, fmtDT(b.created_at)), el('td', {}, b.mode),
                         el('td', { class: 'r' }, `${fmtInt(b.files_ok)} / ${fmtInt(b.files_total)}`), el('td', { class: 'r' }, fmtInt(b.files_no_serial)),
@@ -760,16 +760,89 @@ function pagerButtons(pager, m, text) {
 async function deleteBatch(b) {
     const ok = await confirmDialog('Hapus upload?', `Upload #${b.id} "${b.label}" beserta ${fmtInt(b.events_inserted)} catatan serialnya akan dihapus dari database (file standar ikut dihapus). Tindakan ini tidak bisa dibatalkan.`, { okText: 'Hapus', danger: true });
     if (!ok) return;
+
+    // Jendela progres: tidak bisa ditutup sampai proses selesai / gagal.
+    const STAGES = [
+        [0, 'Menghitung data yang akan dihapus'],
+        [5, 'Menghapus catatan serial dari database'],
+        [80, 'Menghapus data file & riwayat upload'],
+        [88, 'Menghapus file mentah & file standar di server'],
+        [92, 'Memproses ulang upload lain yang berisi file sama'],
+    ];
+    const bar = el('span');
+    const pctEl = el('b', {}, '0%');
+    const stageEl = el('span', {}, 'Menghubungi server…');
+    const stageRows = STAGES.map(([, label]) => el('li', { class: 'del-step' }, el('span', { class: 'del-ic' }), el('span', {}, label)));
+    const note = el('div', { class: 'del-note' });
+    const closeBtn = el('button', { class: 'btn', type: 'button', hidden: true, onclick: closeModal }, 'Tutup');
+    const box = openModal(`Menghapus upload #${b.id}`, el('div', {},
+        el('p', { class: 'del-sub' }, `"${b.label}" · ${fmtInt(b.files_total)} file · ${fmtInt(b.events_inserted)} catatan serial`),
+        el('div', { class: 'up-progress', style: { marginTop: '0' } }, el('div', { class: 'row' }, stageEl, pctEl), el('div', { class: 'bar' }, bar)),
+        el('ul', { class: 'del-steps' }, stageRows),
+        note,
+        el('div', { style: { display: 'flex', justifyContent: 'flex-end', marginTop: '14px' } }, closeBtn),
+    ), { width: 520, locked: true });
+
+    let reprocessed = false; // tahap 5 hanya terjadi kalau ada upload lain berisi file yang sama
+    const setStage = (pct, failed = false) => {
+        let cur = 0;
+        STAGES.forEach(([from], i) => {
+            if (pct >= from) cur = i;
+        });
+        if (pct >= 92 && pct < 100) reprocessed = true;
+        stageRows.forEach((li, i) => {
+            let state = i < cur ? 'done' : i === cur ? (failed ? 'fail' : 'active') : 'wait';
+            if (pct >= 100) state = i === 4 && !reprocessed ? 'skip' : 'done';
+            li.className = `del-step ${state}`;
+            const ic = clear(li.firstChild);
+            if (state === 'done') ic.append(icon('check-circle', 15));
+            else if (state === 'active') ic.append(el('span', { class: 'spinner' }));
+            else if (state === 'fail') ic.append(icon('alert-octagon', 15));
+        });
+    };
+    const set = (pct, msg) => {
+        const p = Math.max(0, Math.min(100, Math.round(pct)));
+        bar.style.width = `${p}%`;
+        pctEl.textContent = `${p}%`;
+        if (msg) stageEl.textContent = msg;
+        setStage(p);
+    };
+    set(0, 'Menghubungi server…');
+
+    let result = null;
+    let lastPct = 0;
     try {
-        await sendJSON('DELETE', `/api/trace/batches/${b.id}`);
-        toast(`Upload #${b.id} dihapus.`);
-        await loadMeta($('#trk-date').value);
-        loadHistory();
-        loadTable(1);
-        renderDrillGrid();
+        await postNDJSON(`/api/trace/batches/${b.id}`, (m) => {
+            if (m.type === 'progress') {
+                lastPct = m.pct ?? lastPct;
+                set(lastPct, m.msg);
+            } else if (m.type === 'result') result = m;
+        }, { method: 'DELETE' });
+        if (!result) throw new Error('Koneksi ke server terputus sebelum proses selesai. Cek tabel riwayat; kalau upload ini masih ada, klik Hapus lagi.');
+        if (!result.ok) throw new Error(result.error || 'Server gagal menghapus.');
+        set(100, 'Selesai — data berhasil dihapus');
+        bar.style.background = '#22c55e';
+        const re = result.reprocessed_batches?.length ? ` Upload #${result.reprocessed_batches.join(', #')} diproses ulang karena berisi file yang sama.` : '';
+        note.className = 'del-note ok';
+        append(note, [icon('check-circle', 16), el('span', {}, `Upload #${b.id} "${b.label}" berhasil dihapus: ${fmtInt(result.files)} file dan ${fmtInt(result.events)} catatan serial (${((result.duration_ms || 0) / 1000).toFixed(1)} detik).${re} Silakan upload ulang bila perlu.`)]);
+        toast(`Upload #${b.id} berhasil dihapus (${fmtInt(result.events)} catatan serial).`);
     } catch (e) {
-        toast(e.message, 'err');
+        stageEl.textContent = 'Gagal';
+        bar.style.background = '#ef4444';
+        setStage(lastPct, true);
+        note.className = 'del-note err';
+        append(note, [icon('alert-octagon', 16), el('span', {}, `Penghapusan gagal di ${lastPct}%: ${e.message}`)]);
+        toast(`Hapus upload #${b.id} gagal: ${e.message}`, 'err', 8000);
     }
+    // buka kunci jendela
+    $('#modal-root').dataset.locked = '';
+    box.querySelector('.modal-head .icon-btn')?.removeAttribute('hidden');
+    closeBtn.hidden = false;
+    closeBtn.focus();
+    await loadMeta($('#trk-date').value).catch(() => {});
+    loadHistory();
+    loadTable(1);
+    renderDrillGrid();
 }
 
 function initHistory() {

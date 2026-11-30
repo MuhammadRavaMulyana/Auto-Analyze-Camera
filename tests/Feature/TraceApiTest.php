@@ -101,6 +101,35 @@ class TraceApiTest extends TestCase
             ->assertJsonPath('found', false)->assertJsonPath('other_dates.0.date', '2026-11-25');
     }
 
+    public function test_delete_batch_streams_progress_and_removes_everything(): void
+    {
+        Storage::fake('local');
+        $batch = DB::table('trace_batches')->insertGetId(['label' => 'hapus', 'status' => 'done', 'created_at' => now(), 'updated_at' => now()]);
+        $file = DB::table('trace_files')->insertGetId([
+            'batch_id' => $batch, 'original_name' => 'a.csv', 'station_code' => 10, 'pos_key' => 'W1', 'log_no' => 0, 'status' => 'ok',
+            'file_hash' => str_repeat('b', 64), 'stored_path' => "trace/batch_{$batch}/raw/a.csv", 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Storage::disk('local')->put("trace/batch_{$batch}/raw/a.csv", 'x');
+        DB::table('trace_events')->insert(array_map(fn ($i) => [
+            'file_id' => $file, 'station_code' => 10, 'part_date' => '2026-11-25', 'serial' => sprintf('%04d', $i),
+            'scanned_at' => '2026-11-25 10:00:00', 'clock_ok' => true,
+        ], range(1, 30)));
+
+        $res = $this->delete("/api/trace/batches/{$batch}", [], ['Accept' => 'application/x-ndjson']);
+        $res->assertOk();
+        $lines = array_map(fn ($l) => json_decode($l, true), array_filter(explode("\n", $res->streamedContent())));
+        $pcts = array_column(array_filter($lines, fn ($m) => $m['type'] === 'progress'), 'pct');
+        $this->assertSame(100, end($pcts));
+        $this->assertEquals($pcts, collect($pcts)->sort()->values()->all()); // naik bertahap, tidak mundur
+        $result = end($lines);
+        $this->assertSame(['type' => 'result', 'ok' => true, 'files' => 1, 'events' => 30], array_intersect_key($result, array_flip(['type', 'ok', 'files', 'events'])));
+        $this->assertSame(0, DB::table('trace_events')->count());
+        $this->assertFalse(DB::table('trace_batches')->where('id', $batch)->exists());
+        Storage::disk('local')->assertMissing("trace/batch_{$batch}/raw/a.csv");
+
+        $this->delete("/api/trace/batches/{$batch}", [], ['Accept' => 'application/json'])->assertNotFound();
+    }
+
     public function test_upload_page_has_tracing_sections(): void
     {
         $this->get('/upload')->assertOk()

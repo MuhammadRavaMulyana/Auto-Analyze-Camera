@@ -13,10 +13,12 @@ export function toast(message, kind = 'ok', ms = 4200) {
 /* ------------------------------------------------------------------ modal */
 let onCloseCb = null;
 
-export function openModal(title, body, { width } = {}) {
+/** locked: modal tidak bisa ditutup (Esc / klik luar / tombol X) sampai closeModal() dipanggil kode — dipakai saat proses berjalan. */
+export function openModal(title, body, { width, locked = false } = {}) {
     const root = $('#modal-root');
     clear(root);
-    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Tutup', onclick: closeModal }, icon('x', 20));
+    root.dataset.locked = locked ? '1' : '';
+    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Tutup', onclick: closeModal, hidden: locked }, icon('x', 20));
     const box = el('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', style: width ? { width: `min(${width}px, 100%)` } : null },
         el('div', { class: 'modal-head' }, el('h3', { text: title }), closeBtn),
         el('div', { class: 'modal-body' }, body),
@@ -32,6 +34,7 @@ export function closeModal() {
     const root = $('#modal-root');
     root.classList.remove('open');
     root.setAttribute('aria-hidden', 'true');
+    root.dataset.locked = '';
     clear(root);
     if (onCloseCb) {
         const cb = onCloseCb;
@@ -73,10 +76,10 @@ export function confirmDialog(title, message, { okText = 'Ya, lanjutkan', danger
 export function initModalRoot() {
     const root = $('#modal-root');
     root?.addEventListener('mousedown', (e) => {
-        if (e.target === root) closeModal();
+        if (e.target === root && !root.dataset.locked) closeModal();
     });
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && root?.classList.contains('open')) closeModal();
+        if (e.key === 'Escape' && root?.classList.contains('open') && !root.dataset.locked) closeModal();
     });
 }
 

@@ -102,3 +102,22 @@
 .tabs button { border: 0; background: transparent; color: var(--ink-2); font-weight: 800; font-size: 12.5px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
 .tabs button.active { background: #1d4ed8; color: #fff; }
 .legend-codes { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-2); }
+
+/* jendela progres hapus upload */
+.del-sub { margin: 0 0 12px; color: var(--ink-2); font-size: 13px; }
+.del-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.del-step { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.del-step.wait { opacity: .5; }
+.del-step .del-ic { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.del-step.wait .del-ic::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.del-step.active { color: var(--ink); font-weight: 700; }
+.del-step.active .del-ic { color: #f59e0b; }
+.del-step.done { color: var(--ink-2); }
+.del-step.done .del-ic { color: #22c55e; }
+.del-step.fail { color: #ef4444; font-weight: 700; }
+.del-step.skip { opacity: .45; text-decoration: line-through; }
+.del-note:empty { display: none; }
+.del-note { margin-top: 14px; padding: 10px 12px; border-radius: 10px; display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.5; }
+.del-note.ok { background: color-mix(in srgb, #22c55e 12%, transparent); color: #4ade80; border: 1px solid color-mix(in srgb, #22c55e 35%, transparent); }
+.del-note.err { background: color-mix(in srgb, #ef4444 12%, transparent); color: #f87171; border: 1px solid color-mix(in srgb, #ef4444 35%, transparent); }
+.del-note .ic { flex: none; margin-top: 2px; }
