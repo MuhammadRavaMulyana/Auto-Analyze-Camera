@@ -7,6 +7,7 @@ use App\Support\CameraRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class MonitoringController extends Controller
 {
@@ -19,6 +20,13 @@ class MonitoringController extends Controller
             'date' => $this->prodDate($request, $this->data),
             'scope' => CameraData::validScope($request->query('scope')),
             'tool' => (string) $request->query('tool', 'PART'),
+        ]);
+    }
+
+    public function datum()
+    {
+        return view('pages.monitoring-datum', [
+            'log' => Storage::disk('local')->json('monitoring/prog-38-reference.json'),
         ]);
     }
 

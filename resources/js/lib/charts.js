@@ -6,12 +6,6 @@ Chart.register(...registerables);
 
 /* Warna: chrome & teks (token), seri kategorikal (urutan tetap), status (OK / OK* / NG / batas). */
 export const C = {
-    surface: '#131c2d',
-    grid: '#1f2a3d',
-    axis: '#2b3a52',
-    ink: '#e8ecf2',
-    text: '#c3cad6',
-    muted: '#8b96a8',
     s1: '#3987e5',
     s2: '#d95926',
     s3: '#199e70',
@@ -20,25 +14,44 @@ export const C = {
     warning: '#fab219',
     serious: '#ec835a',
     critical: '#d03b3b',
-    ma: '#e2e8f0',
 };
+function readThemeColors() {
+    const styles = getComputedStyle(document.documentElement);
+    const color = (name) => styles.getPropertyValue(name).trim();
+    Object.assign(C, {
+        surface: color('--card'),
+        grid: color('--chart-grid'),
+        axis: color('--chart-axis'),
+        ink: color('--ink'),
+        text: color('--ink-2'),
+        muted: color('--muted'),
+        ma: color('--ink'),
+        tooltip: color('--input'),
+    });
+}
+
+readThemeColors();
+document.addEventListener('camera-theme-change', () => {
+    readThemeColors();
+    for (const chart of Object.values(Chart.instances)) chart.update('none');
+});
+
 export const SET_COLORS = [C.s1, C.s2, C.s3, C.s4];
 export const SHIFT_COLORS = { 1: C.s1, 2: C.s2 };
 export const RESULT_COLORS = { OK: C.good, 'OK*': C.warning, NG: C.critical };
 
-Chart.defaults.color = C.muted;
+Chart.defaults.scale.ticks.color = () => C.muted;
 Chart.defaults.font.family = '"Nunito", system-ui, "Segoe UI", sans-serif';
 Chart.defaults.font.size = 11.5;
-Chart.defaults.borderColor = C.grid;
 Chart.defaults.maintainAspectRatio = false;
 Chart.defaults.animation = false;
 Chart.defaults.plugins.legend.display = false;
 Object.assign(Chart.defaults.plugins.tooltip, {
-    backgroundColor: '#0a1220',
-    borderColor: '#2b3a52',
+    backgroundColor: () => C.tooltip,
+    borderColor: () => C.axis,
     borderWidth: 1,
-    titleColor: C.ink,
-    bodyColor: C.text,
+    titleColor: () => C.ink,
+    bodyColor: () => C.text,
     titleFont: { weight: '800', size: 12 },
     bodyFont: { size: 12 },
     padding: 10,
@@ -269,8 +282,8 @@ Chart.register(shiftBands, refLines, maLine, crosshair, boxLimits, catBand, expo
 
 /* ------------------------------------------------------------------ util */
 
-const gridOpts = { color: C.grid, lineWidth: 1, drawTicks: false };
-const borderOpts = { color: C.axis };
+const gridOpts = { color: () => C.grid, lineWidth: 1, drawTicks: false };
+const borderOpts = { color: () => C.axis };
 
 function niceRange(values, pad = 0.06) {
     const v = values.filter((x) => x !== null && x !== undefined && Number.isFinite(x));
@@ -384,7 +397,7 @@ export function runChart(canvas, cfg) {
         borderColor: alpha(color, 0.78),
         pointRadius: 2.1,
         pointHoverRadius: 5,
-        pointHoverBorderColor: C.surface,
+        pointHoverBorderColor: () => C.surface,
         pointHoverBorderWidth: 2,
         _kind: 'main',
     });
@@ -402,7 +415,7 @@ export function runChart(canvas, cfg) {
         label: failStyle.label,
         data: fails,
         backgroundColor: failStyle.color,
-        borderColor: C.surface,
+        borderColor: () => C.surface,
         borderWidth: failMode === 'routing' ? 1.5 : 2,
         pointRadius: failMode === 'routing' ? 3.2 : 4,
         pointHoverRadius: 6,
@@ -412,7 +425,7 @@ export function runChart(canvas, cfg) {
         label: 'Lonjakan R1',
         data: spikes,
         backgroundColor: 'rgba(0,0,0,0)',
-        borderColor: C.ink,
+        borderColor: () => C.ink,
         borderWidth: 1.5,
         pointRadius: 6.5,
         pointHoverRadius: 8,
@@ -442,7 +455,7 @@ export function runChart(canvas, cfg) {
                     ...range,
                     grid: gridOpts,
                     border: borderOpts,
-                    title: { display: !!yTitle, text: yTitle, color: C.muted, font: { weight: '700' } },
+                    title: { display: !!yTitle, text: yTitle, color: () => C.muted, font: { weight: '700' } },
                     ticks: { padding: 6, callback: (v) => fmtNum(v, 2) },
                 },
             },
@@ -543,7 +556,7 @@ export function scatterXY(canvas, { points, isDay, thrX, thrY, onPick }) {
         a.data = ok;
         datasets.push(a);
     }
-    datasets.push({ label: 'Judge NG', data: points.filter((p) => p.jdg === 0), backgroundColor: C.critical, borderColor: C.surface, borderWidth: 2, pointRadius: 4 });
+    datasets.push({ label: 'Judge NG', data: points.filter((p) => p.jdg === 0), backgroundColor: C.critical, borderColor: () => C.surface, borderWidth: 2, pointRadius: 4 });
     const xs = niceRange([...points.map((p) => p.x), thrX?.lower, thrX?.upper].map((v) => (v === null || v === undefined ? null : Number(v))), 0.05);
     const ys = niceRange([...points.map((p) => p.y), thrY?.lower, thrY?.upper].map((v) => (v === null || v === undefined ? null : Number(v))), 0.05);
     return new Chart(canvas, {
@@ -554,8 +567,8 @@ export function scatterXY(canvas, { points, isDay, thrX, thrY, onPick }) {
             interaction: { mode: 'nearest', intersect: false },
             onClick: pickHandler(onPick),
             scales: {
-                x: { ...xs, grid: gridOpts, border: borderOpts, title: { display: true, text: 'Posisi X (px)', color: C.muted, font: { weight: '700' } }, ticks: { callback: (v) => fmtNum(v, 1) } },
-                y: { ...ys, grid: gridOpts, border: borderOpts, title: { display: true, text: 'Posisi Y (px)', color: C.muted, font: { weight: '700' } }, ticks: { callback: (v) => fmtNum(v, 1) } },
+                x: { ...xs, grid: gridOpts, border: borderOpts, title: { display: true, text: 'Posisi X (px)', color: () => C.muted, font: { weight: '700' } }, ticks: { callback: (v) => fmtNum(v, 1) } },
+                y: { ...ys, grid: gridOpts, border: borderOpts, title: { display: true, text: 'Posisi Y (px)', color: () => C.muted, font: { weight: '700' } }, ticks: { callback: (v) => fmtNum(v, 1) } },
             },
             plugins: {
                 boxLimits: { box: { x0: thrX?.lower, x1: thrX?.upper, y0: thrY?.lower, y1: thrY?.upper } },
@@ -582,9 +595,9 @@ export function bars(canvas, { labels, datasets, stacked = false, horizontal = f
         borderRadius: stacked ? (i === datasets.length - 1 ? { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 } : 0) : 4,
         borderSkipped: stacked ? false : 'start',
         borderWidth: stacked ? (horizontal ? { right: 2 } : { top: 2 }) : 0,
-        borderColor: C.surface,
+        borderColor: () => C.surface,
     }));
-    const valueAxis = { stacked, beginAtZero: true, grid: gridOpts, border: borderOpts, title: { display: !!yTitle, text: yTitle, color: C.muted, font: { weight: '700' } }, ticks: { padding: 6, callback: (v) => valueFmt(v) } };
+    const valueAxis = { stacked, beginAtZero: true, grid: gridOpts, border: borderOpts, title: { display: !!yTitle, text: yTitle, color: () => C.muted, font: { weight: '700' } }, ticks: { padding: 6, callback: (v) => valueFmt(v) } };
     const catAxis = { stacked, grid: { display: false }, border: borderOpts, ticks: { maxRotation: 0, autoSkipPadding: 8 } };
     return new Chart(canvas, {
         type: 'bar',
@@ -633,7 +646,7 @@ export function segbar(parts, { thin = false, showLabels = true } = {}) {
     const total = parts.reduce((s, p) => s + (p.value || 0), 0);
     const bar = el('div', { class: `segbar ${thin ? 'thin' : ''}`, role: 'img', 'aria-label': parts.map((p) => `${p.label} ${fmtInt(p.value)}`).join(', ') });
     if (!total) {
-        bar.append(el('span', { style: { flex: '1', background: '#1b2b45' } }));
+        bar.append(el('span', { style: { flex: '1', background: 'var(--border-2)' } }));
         return bar;
     }
     for (const p of parts) {

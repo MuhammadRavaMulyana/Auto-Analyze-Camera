@@ -68,7 +68,7 @@ export async function showPart(id) {
     for (const t of d.tools) {
         if (t.group !== group) {
             group = t.group;
-            rows.push(el('tr', {}, el('td', { colspan: 7, style: { background: '#0f1828', color: 'var(--muted)', fontWeight: '800', fontSize: '11px', letterSpacing: '.08em', textTransform: 'uppercase' } }, GROUP_LABEL[group] || group)));
+            rows.push(el('tr', {}, el('td', { colspan: 7, style: { background: 'var(--panel-2)', color: 'var(--muted)', fontWeight: '800', fontSize: '11px', letterSpacing: '.08em', textTransform: 'uppercase' } }, GROUP_LABEL[group] || group)));
         }
         t.metrics.forEach((m, i) => {
             const v = m.value === null || m.value === undefined ? null : Number(m.value);

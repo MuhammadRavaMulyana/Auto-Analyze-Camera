@@ -61,6 +61,5 @@ return [
         'version' => env('UI_VERSION', 'Version 1.0'),
         'operator' => env('UI_OPERATOR', 'P.E Line 4'),
         'line' => env('UI_LINE', 'Line 4'),
-        'running_text' => env('UI_RUNNING_TEXT', 'SAMPAIKAN MASUKAN ATAU KENDALA YANG DITEMUKAN. HUBUNGI P.E DAN ATASAN TERKAIT. TERIMA KASIH'),
     ],
 ];

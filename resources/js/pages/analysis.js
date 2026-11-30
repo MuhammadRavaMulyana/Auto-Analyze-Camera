@@ -9,7 +9,12 @@ const url = new URL(window.location.href);
 const state = { date: url.searchParams.get('date') || cfg.date, model: url.searchParams.get('model') || '*', findScope: '', findSev: '', group: '' };
 const SCOPES = ['shift1', 'shift2', 'day'];
 const SCOPE_ICON = { shift1: 'sun', shift2: 'moon', day: 'layers' };
-const GROUP_LABEL = { posisi: 'Posisi', routing: 'Routing', ai: 'AI Classification', race: 'Race', tambahan: 'Tambahan' };
+const GROUP_LABEL = { posisi: 'Posisi', ai: 'AI Classification', race: 'Race' };
+const HIDDEN_STATS_TOOLS = new Set([
+    'REAR_2', 'REAR_3', 'REAR_4',
+    'F_RACE_IN', 'F_RACE_OUT', 'R_RACE_IN', 'R_RACE_OUT',
+]);
+const EDGE_TOOLS_WITHOUT_METRICS = ['EDGE FRONT', 'EDGE REAR', 'EDGE SWASH'];
 let data = null;
 const charts = {};
 
@@ -136,7 +141,8 @@ function renderStats() {
         const n = Number(v);
         return el('td', { class: `r ${n < 1 ? 'cell-bad' : n < 1.33 ? 'cell-warn' : ''}` }, fmtFixed(n, 2));
     };
-    const metrics = data.metrics.filter((m) => !state.group || m.group === state.group);
+    const metrics = data.metrics.filter((m) =>
+        m.group !== 'tambahan' && !HIDDEN_STATS_TOOLS.has(m.tool) && (!state.group || m.group === state.group));
     const thead = el('thead', {},
         el('tr', {}, el('th', { class: 'grp', colspan: 3 }, ''), el('th', { class: 'grp', colspan: 3 }, 'Shift 1 (07.30–20.00)'), el('th', { class: 'grp', colspan: 3 }, 'Shift 2 (20.00–07.30)'),
             el('th', { class: 'grp', colspan: 6 }, 'Harian (2 shift)'), el('th', { class: 'grp' }, '')),
@@ -145,10 +151,12 @@ function renderStats() {
     );
     const tbody = el('tbody', {});
     let group = null;
-    for (const m of metrics) {
+    for (const [i, m] of metrics.entries()) {
         if (m.group !== group) {
             group = m.group;
-            tbody.append(el('tr', {}, el('td', { colspan: 16, style: { background: '#0f1828', color: 'var(--muted)', fontWeight: '800', fontSize: '11px', letterSpacing: '.08em', textTransform: 'uppercase' } }, GROUP_LABEL[group] || group)));
+            if (GROUP_LABEL[group]) {
+                tbody.append(el('tr', {}, el('td', { colspan: 16, class: 'stats-subtopic' }, '• ', GROUP_LABEL[group])));
+            }
         }
         const a = get('shift1', m);
         const b = get('shift2', m);
@@ -156,8 +164,13 @@ function renderStats() {
         const delta = a.mean !== null && a.mean !== undefined && b.mean !== null && b.mean !== undefined && d.std ? (b.mean - a.mean) / d.std : null;
         const toolParam = m.type === 'ai' ? `ai=${m.tool}` : m.group === 'posisi' ? 'x=1' : `tool=${m.tool}`;
         const hash = m.type === 'ai' ? '#ai' : m.group === 'posisi' ? '#xy' : '#part';
+        const edgePosition = m.tool === 'EDGE';
+        const nextIsEdge = metrics[i + 1]?.tool === 'EDGE';
+        const toolCell = edgePosition
+            ? (metrics[i - 1]?.tool === 'EDGE' ? null : el('td', { rowspan: nextIsEdge ? 2 : 1 }, el('b', {}, 'EDGE POSITION')))
+            : el('td', {}, el('b', {}, m.tool === 'PART' ? 'PART 1' : m.tool_label));
         const tr = el('tr', { class: 'clickable', title: 'Buka grafik' },
-            el('td', {}, el('b', {}, m.tool_label)), el('td', {}, m.label), el('td', { class: 'muted' }, m.unit),
+            toolCell, el('td', {}, m.label), el('td', { class: 'muted' }, m.unit),
             el('td', { class: 'r' }, fmtNum(a.mean, 3)), el('td', { class: 'r' }, fmtNum(a.std, 3)), cpkCell(a.cpk),
             el('td', { class: 'r' }, fmtNum(b.mean, 3)), el('td', { class: 'r' }, fmtNum(b.std, 3)), cpkCell(b.cpk),
             el('td', { class: 'r' }, fmtInt(d.n)), el('td', { class: 'r' }, fmtNum(d.mean, 3)), el('td', { class: 'r' }, fmtNum(d.std, 3)), cpkCell(d.cpk),
@@ -169,6 +182,13 @@ function renderStats() {
             window.location.href = `/monitoring?date=${state.date}&scope=day&${toolParam}${hash}`;
         });
         tbody.append(tr);
+        if (edgePosition && !nextIsEdge) {
+            for (const label of EDGE_TOOLS_WITHOUT_METRICS) {
+                tbody.append(el('tr', {},
+                    el('td', {}, el('b', {}, label)),
+                    el('td', { colspan: 15, class: 'muted' }, 'Belum ada data kamera')));
+            }
+        }
     }
     clear($('#stats-table')).append(el('table', { class: 'tbl' }, thead, tbody));
 }

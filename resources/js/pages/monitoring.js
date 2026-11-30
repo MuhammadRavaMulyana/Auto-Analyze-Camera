@@ -1,7 +1,7 @@
 import { getJSON, sendJSON } from '../lib/api.js';
-import { bars, C, destroy, downloadPNG, FAIL_STYLE, histogram, legend, runChart, scatterXY, segbar, SET_COLORS } from '../lib/charts.js';
+import { bars, C, destroy, downloadPNG, FAIL_STYLE, histogram, legend, runChart, segbar, SET_COLORS } from '../lib/charts.js';
 import { $, $$, clear, el, icon, pageData, setBusy } from '../lib/dom.js';
-import { fmtDT, fmtFixed, fmtInt, fmtNum, fmtPct, fmtSigned, SCOPE_LABEL } from '../lib/format.js';
+import { fmtDT, fmtFixed, fmtInt, fmtNum, fmtPct, SCOPE_LABEL } from '../lib/format.js';
 import { showPart } from '../lib/part-modal.js';
 import { sevChip, statusChip, toast } from '../lib/ui.js';
 
@@ -110,7 +110,7 @@ function findingsList(container, findings) {
             el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '4px' } },
                 el('span', { class: 'chip chip-set' }, f.rule_code), sevChip(f.severity), el('b', {}, f.title)),
             el('div', {}, f.message),
-            el('div', { class: 'note', style: { marginTop: '4px' } }, 'Dugaan penyebab: ', el('b', { style: { color: '#fde68a' } }, f.suspected_cause))));
+            el('div', { class: 'note', style: { marginTop: '4px' } }, 'Dugaan penyebab: ', el('b', { style: { color: 'var(--cause-text)' } }, f.suspected_cause))));
     }
 }
 
