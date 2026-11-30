@@ -34,6 +34,7 @@
         <select class="select sm" id="f-model"><option value="*">Semua model</option></select>
     </div>
     <span class="spacer"></span>
+    <a class="btn sm btn-primary" href="{{ route('monitoring.datum') }}"><x-icon name="activity" :size="15"/> Grafik Datum · PROG NO 38</a>
     <div class="field">
         <label>Export hasil grafik (periode ini)</label>
         <div style="display:flex;gap:6px">
@@ -114,27 +115,6 @@
         </div>
     </div>
     <div id="xy-legend" style="margin-top:8px"></div>
-    <div class="grid-2" style="margin-top:16px">
-        <div class="card">
-            <div class="card-head">
-                <div><div class="card-title"><x-icon name="crosshair" :size="16"/> Peta centering X vs Y</div><div class="card-sub">Kotak merah = batas threshold EDGE</div></div>
-                <button class="btn xs" type="button" data-png="xy-scatter"><x-icon name="image" :size="13"/> PNG</button>
-            </div>
-            <div class="chart-box lg"><canvas id="xy-scatter"></canvas></div>
-        </div>
-        <div class="card">
-            <div class="card-head">
-                <div><div class="card-title"><x-icon name="bar-chart" :size="16"/> Selisih rata-rata per jig</div><div class="card-sub">Rata-rata jig − rata-rata semua jig (pola centering, R5)</div></div>
-                <div class="card-tools">
-                    <button class="btn xs" type="button" id="jig-table-toggle"><x-icon name="table" :size="13"/> Tabel</button>
-                    <button class="btn xs" type="button" data-png="jig-bar"><x-icon name="image" :size="13"/> PNG</button>
-                </div>
-            </div>
-            <div class="chart-box lg" id="jig-chart-box"><canvas id="jig-bar"></canvas></div>
-            <div class="table-wrap hidden" id="jig-table" style="max-height:380px"></div>
-            <div id="jig-legend"></div>
-        </div>
-    </div>
     <div class="findings-inline" id="xy-findings"></div>
 
     {{-- ======================================================= AI --}}

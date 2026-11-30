@@ -6,6 +6,13 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'Dashboard' }} · Camera Auto Analysis</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E">
+    <script>
+        try {
+            if (localStorage.getItem('camera-theme') === 'light') {
+                document.documentElement.dataset.theme = 'light';
+            }
+        } catch {}
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 @php
@@ -68,6 +75,10 @@
     </div>
     <div class="topbar-title">{{ $title ?? 'Camera Auto Analysis' }}</div>
     <div class="topbar-right">
+        <select class="select sm theme-select" id="theme-select" aria-label="Tema tampilan">
+            <option value="dark">Gelap</option>
+            <option value="light">Terang</option>
+        </select>
         <span class="shift-pill" id="shift-pill" title="Shift berjalan">
             <x-icon :name="$currentShift['shift'] === 1 ? 'sun' : 'moon'" :size="14"/>
             <span>Shift {{ $currentShift['shift'] }}</span>
@@ -94,14 +105,6 @@
 <main class="page">
     @yield('content')
 </main>
-
-{{-- ============================================================ RUNNING TEXT --}}
-<div class="marquee" role="marquee" aria-label="Pengumuman">
-    <div class="marquee-track">
-        <span>{{ $ui['running_text'] }}</span><span>{{ $ui['running_text'] }}</span>
-    </div>
-    <button class="marquee-btn" type="button" id="fullscreen-btn" title="Layar penuh" aria-label="Layar penuh">[ ]</button>
-</div>
 
 <div class="modal-root" id="modal-root" aria-hidden="true"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>

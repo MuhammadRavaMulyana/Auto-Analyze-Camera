@@ -67,10 +67,8 @@
             <select class="select sm" id="stat-group" aria-label="Kelompok tool">
                 <option value="">Semua kelompok</option>
                 <option value="posisi">Posisi</option>
-                <option value="routing">Routing</option>
                 <option value="ai">AI Classification</option>
                 <option value="race">Race</option>
-                <option value="tambahan">Tambahan</option>
             </select>
         </x-slot:actions>
     </x-section>

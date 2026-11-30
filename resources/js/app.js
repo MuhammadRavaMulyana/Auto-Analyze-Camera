@@ -81,21 +81,27 @@ function initBell() {
     setInterval(load, 60000);
 }
 
-function initFullscreen() {
-    $('#fullscreen-btn')?.addEventListener('click', () => {
-        if (document.fullscreenElement) document.exitFullscreen();
-        else document.documentElement.requestFullscreen?.();
-    });
-}
-
 /* ------------------------------------------------------------------ page modules */
 const pages = import.meta.glob('./pages/*.js');
 
+function initTheme() {
+    const select = $('#theme-select');
+    const root = document.documentElement;
+    select.value = root.dataset.theme || 'dark';
+    select.addEventListener('change', () => {
+        root.dataset.theme = select.value;
+        try {
+            localStorage.setItem('camera-theme', select.value);
+        } catch {}
+        document.dispatchEvent(new Event('camera-theme-change'));
+    });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+    initTheme();
     initSidebar();
     initClock();
     initBell();
-    initFullscreen();
     initModalRoot();
     const page = document.body.dataset.page;
     const loader = pages[`./pages/${page}.js`];

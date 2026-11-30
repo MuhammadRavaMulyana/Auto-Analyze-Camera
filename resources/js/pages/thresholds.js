@@ -16,7 +16,7 @@ function render() {
     for (const it of data.items) {
         if (it.group !== group) {
             group = it.group;
-            rows.push(el('tr', {}, el('td', { colspan: 9, style: { background: '#0f1828', color: 'var(--muted)', fontWeight: '800', fontSize: '11px', letterSpacing: '.08em', textTransform: 'uppercase' } }, group)));
+            rows.push(el('tr', {}, el('td', { colspan: 9, style: { background: 'var(--panel-2)', color: 'var(--muted)', fontWeight: '800', fontSize: '11px', letterSpacing: '.08em', textTransform: 'uppercase' } }, group)));
         }
         const lo = numInput(it.lower, `Batas bawah ${it.tool}`);
         const hi = numInput(it.upper, `Batas atas ${it.tool}`);

@@ -1,7 +1,7 @@
 import { getJSON, sendJSON } from '../lib/api.js';
-import { bars, C, destroy, downloadPNG, FAIL_STYLE, histogram, legend, runChart, scatterXY, segbar, SET_COLORS } from '../lib/charts.js';
+import { bars, C, destroy, downloadPNG, FAIL_STYLE, histogram, legend, runChart, segbar, SET_COLORS } from '../lib/charts.js';
 import { $, $$, clear, el, icon, pageData, setBusy } from '../lib/dom.js';
-import { fmtDT, fmtFixed, fmtInt, fmtNum, fmtPct, fmtSigned, SCOPE_LABEL } from '../lib/format.js';
+import { fmtDT, fmtFixed, fmtInt, fmtNum, fmtPct, SCOPE_LABEL } from '../lib/format.js';
 import { showPart } from '../lib/part-modal.js';
 import { sevChip, statusChip, toast } from '../lib/ui.js';
 
@@ -114,7 +114,7 @@ function findingsList(container, findings) {
             el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '4px' } },
                 el('span', { class: 'chip chip-set' }, f.rule_code), sevChip(f.severity), el('b', {}, f.title)),
             el('div', {}, f.message),
-            el('div', { class: 'note', style: { marginTop: '4px' } }, 'Dugaan penyebab: ', el('b', { style: { color: '#fde68a' } }, f.suspected_cause))));
+            el('div', { class: 'note', style: { marginTop: '4px' } }, 'Dugaan penyebab: ', el('b', { style: { color: 'var(--cause-text)' } }, f.suspected_cause))));
     }
 }
 
@@ -182,7 +182,6 @@ function renderOverview(ov) {
 
     renderAiClasses(ov);
     renderAiHealth(sum.ai_health || []);
-    renderJigs(ov.jigs || []);
 }
 
 function kpi(k, v, s, ic) {
@@ -229,42 +228,7 @@ async function loadXY() {
     }
     clear($('#xy-legend')).append(runLegend(s));
 
-    const cols = s.columns;
-    const ix = cols.indexOf('x');
-    const iy = cols.indexOf('y');
-    const sp = s.points.filter((p) => p[ix] !== null && p[iy] !== null).map((p) => ({ x: p[ix], y: p[iy], t: p[0], id: p[1], jdg: p[2], jig: p[4], shift: p[5] }));
-    charts['xy-scatter'] = destroy(charts['xy-scatter']);
-    emptyOverlay($('#xy-scatter'), !sp.length);
-    if (sp.length) charts['xy-scatter'] = scatterXY($('#xy-scatter'), { points: sp, isDay: isDay(), thrX: mx.threshold, thrY: my.threshold, onPick: showPart });
     findingsList($('#xy-findings'), s.findings);
-}
-
-function renderJigs(jigs) {
-    charts['jig-bar'] = destroy(charts['jig-bar']);
-    const canvas = $('#jig-bar');
-    emptyOverlay(canvas, !jigs.length, 'Nomor jig tidak tersedia di data (kolom Jig).');
-    const tbl = $('#jig-table');
-    clear(tbl);
-    clear($('#jig-legend'));
-    if (!jigs.length) return;
-    const tot = jigs.reduce((a, j) => a + Number(j.n), 0);
-    const mx = jigs.reduce((a, j) => a + Number(j.x) * Number(j.n), 0) / tot;
-    const my = jigs.reduce((a, j) => a + Number(j.y) * Number(j.n), 0) / tot;
-    const labels = jigs.map((j) => `Jig ${j.jig_no}`);
-    const dx = jigs.map((j) => Number(j.x) - mx);
-    const dy = jigs.map((j) => Number(j.y) - my);
-    charts['jig-bar'] = bars(canvas, {
-        labels,
-        datasets: [{ label: 'Δ X', data: dx, color: C.s1 }, { label: 'Δ Y', data: dy, color: C.s2 }],
-        yTitle: 'Selisih (px)',
-        valueFmt: (v) => fmtSigned(v, 2),
-    });
-    $('#jig-legend').append(legend([{ type: 'rect', color: C.s1, label: 'Δ rata-rata X' }, { type: 'rect', color: C.s2, label: 'Δ rata-rata Y' }]));
-    tbl.append(el('table', { class: 'tbl' },
-        el('thead', {}, el('tr', {}, ...['Jig', 'Part', 'Rata-rata X', 'Rata-rata Y', 'Δ X', 'Δ Y'].map((h, i) => el('th', { class: i ? 'r' : '' }, h)))),
-        el('tbody', {}, jigs.map((j, i) => el('tr', {}, el('td', {}, labels[i]), el('td', { class: 'r' }, fmtInt(j.n)), el('td', { class: 'r' }, fmtNum(j.x, 3)), el('td', { class: 'r' }, fmtNum(j.y, 3)),
-            el('td', { class: 'r' }, fmtSigned(dx[i], 3)), el('td', { class: 'r' }, fmtSigned(dy[i], 3))))),
-    ));
 }
 
 /* ------------------------------------------------------------------ AI */
@@ -389,11 +353,6 @@ function initControls() {
         const tool = id.startsWith('part') ? state.partTool : id.startsWith('ai') ? state.aiTool : id;
         downloadPNG(charts[id], `grafik_${tool}_${state.date}_${state.scope}.png`);
     }));
-
-    $('#jig-table-toggle').addEventListener('click', () => {
-        $('#jig-table').classList.toggle('hidden');
-        $('#jig-chart-box').classList.toggle('hidden');
-    });
 
     $$('[data-export]').forEach((b) => b.addEventListener('click', async () => {
         setBusy(b, true, 'Membuat…');
