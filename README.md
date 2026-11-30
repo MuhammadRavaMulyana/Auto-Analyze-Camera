@@ -171,10 +171,12 @@ Standar ada di `analyzer/config/stations.json` (dibaca Python **dan** Laravel; t
 `trace_batches` (riwayat upload), `trace_files` (nama asli → nama standar, kode, hasil baca per file),
 `trace_events` (1 baris per serial per log mesin — inti tracing), plus view siap baca `v_trace_events` dan
 `v_trace_resume` (1 baris per serial: kode yang dilewati, jam pertama/terakhir).
+View `v_trace_rename` (migration `2026_12_01_000001`): daftar rename otomatis — nama asli → nama standar, kode, pos,
+log, folder asal, dan lokasi file standar (`storage/app/private/trace/standar/<POS>/`, kolom `kode` di ujung kanan).
 
 **Melihat isi database**: phpMyAdmin (XAMPP → Start Apache + MySQL → http://localhost/phpmyadmin → database
-`cam_analyzer`) atau ekstensi VS Code *Database Client* (host 127.0.0.1, port 3306, user root). Mulai dari view
-`v_trace_resume` / `v_trace_events`.
+`cam_analyzer`) atau ekstensi VS Code *Database Client* (host 127.0.0.1, port 3306, user root). Untuk presentasi:
+`trace_stations` (standar kode 10–53), `v_trace_rename` (bukti rename), `v_trace_resume` (hasil tracing per serial).
 
 **Kerja tim (Git)**: yang di-push hanya **kode + struktur database** (migration & seed). **Isi database dan file
 upload tidak di-push** (terlalu besar, berubah tiap hari, `storage/app/private` sudah di-ignore). Setelah `git pull`:
