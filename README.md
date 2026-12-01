@@ -285,6 +285,11 @@ php artisan test
 analyzer\.venv\Scripts\python -m unittest discover -s analyzer\tests -v
 ```
 
+## Server & database pusat (1 laptop untuk seluruh tim)
+
+Panduan langkah demi langkah memindahkan web + database phpMyAdmin (termasuk fitur tracing log mesin) ke satu
+laptop pusat, membuka akses dari laptop lain, menyalin data, dan alur update tim: **[docs/SERVER-PUSAT.md](docs/SERVER-PUSAT.md)**.
+
 ## Deploy di PC server (Apache XAMPP)
 
 * Arahkan DocumentRoot/VirtualHost ke folder `public/`, jalankan `npm run build` sekali.
