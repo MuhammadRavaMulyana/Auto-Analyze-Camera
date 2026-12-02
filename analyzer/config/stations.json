@@ -2,46 +2,184 @@
   "_comment": "Standar kode tracing log mesin Comp Assy Line 1. Kode = pos (10/20/30/40/50) + nomor log (0-3). Dipakai bersama oleh engine Python (analyzer/cam_analyzer/trace) dan Laravel (tabel trace_stations). Urutan pos mengikuti alur barang: Weight 1 -> Weight 2 -> Camera BT -> PRV -> Empty Weight.",
   "positions": [
     {
-      "key": "W1", "name": "Weight 1", "base": 10, "order": 1,
-      "keywords": ["weight1"],
-      "log3_title": "WEIGHT1", "log3_desc": "hasil timbang Weight 1 (DC CODE, UPPER, LOWER, WEIGHT, serial)"
+      "key": "W1",
+      "name": "Weight 1",
+      "base": 10,
+      "order": 1,
+      "keywords": [
+        "weight1"
+      ],
+      "log3_title": "WEIGHT1",
+      "log3_desc": "hasil timbang Weight 1 (DC CODE, UPPER, LOWER, WEIGHT, serial)"
     },
     {
-      "key": "W2", "name": "Weight 2", "base": 20, "order": 2,
-      "keywords": ["weight2"],
-      "log3_title": "Data_fin_wei", "log3_desc": "berat akhir (kolom Timbagnan) - tanpa kolom serial"
+      "key": "W2",
+      "name": "Weight 2",
+      "base": 20,
+      "order": 2,
+      "keywords": [
+        "weight2"
+      ],
+      "log3_title": "Data_fin_wei",
+      "log3_desc": "berat akhir (kolom Timbagnan) - tanpa kolom serial"
     },
     {
-      "key": "CBT", "name": "Camera BT", "base": 30, "order": 3,
-      "keywords": ["boltthrough", "camerabt", "camerabolt", "cbt"],
-      "log3_title": "CAMERA_BOLT_THROUGH", "log3_desc": "kamera bolt through (DC_CODE, LONG, SHORT) - tanpa kolom serial"
+      "key": "CBT",
+      "name": "Camera BT",
+      "base": 30,
+      "order": 3,
+      "keywords": [
+        "boltthrough",
+        "camerabt",
+        "camerabolt",
+        "cbt"
+      ],
+      "log3_title": "CAMERA_BOLT_THROUGH",
+      "log3_desc": "kamera bolt through (DC_CODE, LONG, SHORT) - tanpa kolom serial"
     },
     {
-      "key": "PRV", "name": "PRV", "base": 40, "order": 4,
-      "keywords": ["prv"],
-      "log3_title": "Tightening", "log3_desc": "tightening torque (serial di kolom DM01202, tahun DM01200, tanggal DM01201)"
+      "key": "PRV",
+      "name": "PRV",
+      "base": 40,
+      "order": 4,
+      "keywords": [
+        "prv"
+      ],
+      "log3_title": "Tightening",
+      "log3_desc": "tightening torque (serial di kolom DM01202, tahun DM01200, tanggal DM01201)"
     },
     {
-      "key": "EW", "name": "Empty Weight", "base": 50, "order": 5,
-      "keywords": ["emptyweight", "empty"],
-      "log3_title": null, "log3_desc": "belum ada contoh file"
+      "key": "EW",
+      "name": "Empty Weight",
+      "base": 50,
+      "order": 5,
+      "keywords": [
+        "emptyweight",
+        "empty"
+      ],
+      "log3_title": null,
+      "log3_desc": "belum ada contoh file"
     }
   ],
   "logs": [
-    {"no": 0, "label": "Barcode (Log 0)", "short": "Barcode", "letter": "B", "titles": ["QR_READ", "QRREAD"]},
-    {"no": 1, "label": "Request (Log 1)", "short": "Request", "letter": "R", "titles": ["REQUEST"]},
-    {"no": 2, "label": "Proses (Log 2)", "short": "Proses", "letter": "P", "titles": ["COMPLETE"]},
-    {"no": 3, "label": "Completed (Log 3)", "short": "Completed", "letter": "C", "titles": ["WEIGHT1", "TIGHTENING", "CAMERA_BOLT_THROUGH", "CAMERABOLTTHROUGH", "DATA_FIN_WEI", "DATAFINWEI"]}
+    {
+      "no": 0,
+      "label": "Barcode (Log 0)",
+      "short": "Barcode",
+      "letter": "B",
+      "titles": [
+        "QR_READ",
+        "QRREAD"
+      ]
+    },
+    {
+      "no": 1,
+      "label": "Request (Log 1)",
+      "short": "Request",
+      "letter": "R",
+      "titles": [
+        "REQUEST"
+      ]
+    },
+    {
+      "no": 2,
+      "label": "Proses (Log 2)",
+      "short": "Proses",
+      "letter": "P",
+      "titles": [
+        "COMPLETE"
+      ]
+    },
+    {
+      "no": 3,
+      "label": "Completed (Log 3)",
+      "short": "Completed",
+      "letter": "C",
+      "titles": [
+        "WEIGHT1",
+        "TIGHTENING",
+        "CAMERA_BOLT_THROUGH",
+        "CAMERABOLTTHROUGH",
+        "DATA_FIN_WEI",
+        "DATAFINWEI"
+      ]
+    }
   ],
   "rename": {
     "_comment": "Nama standar: {POS}_MC{log}_{huruf}_{yymmdd}[_{hhmmss}][-{n}].ext  contoh log004_Request_261124 di folder PRV/log1 -> PRV_MC1_R_261124",
     "pattern": "{pos}_MC{log}_{letter}_{date}"
   },
   "ignored_folders": [
-    {"keywords": ["csvl1"], "reason": "Folder CSVL1 berisi data setting/master mesin (DATADC, DATAPN, DATANA...), bukan log produksi."},
-    {"keywords": ["trustberring", "thrustbearing", "trustbearing", "thrustberring"], "reason": "Bukan bagian dari 5 pos tracing (dilewati)."}
+    {
+      "keywords": [
+        "csvl1"
+      ],
+      "reason": "Folder CSVL1 berisi data setting/master mesin (DATADC, DATAPN, DATANA...), bukan log produksi."
+    },
+    {
+      "keywords": [
+        "trustberring",
+        "thrustbearing",
+        "trustbearing",
+        "thrustberring"
+      ],
+      "reason": "Bukan bagian dari 5 pos tracing (dilewati)."
+    }
   ],
   "ignored_file_patterns": [
-    {"regex": "_CTB\\d", "reason": "Bukan bagian dari 5 pos tracing (dilewati)."}
-  ]
+    {
+      "regex": "_CTB\\d",
+      "reason": "Bukan bagian dari 5 pos tracing (dilewati)."
+    }
+  ],
+  "availability": {
+    "_comment": "Status ketersediaan log per kode (dipakai saat log tidak punya data). aktif | perbaikan | belum_aktif | tanpa_serial",
+    "21": {
+      "status": "perbaikan",
+      "note": "Log Request Weight 2 sedang diperbaiki di mesin. Setelah mesin siap dan file-nya diupload, kolom ini otomatis terisi."
+    },
+    "23": {
+      "status": "tanpa_serial",
+      "note": "Program Weight 2 Completed (Data_fin_wei) memang tidak mengeluarkan serial number (by design). File ada, tetapi tidak bisa dicocokkan per serial."
+    },
+    "33": {
+      "status": "tanpa_serial",
+      "note": "Program kamera Bolt Through Completed memang tidak mengeluarkan serial number (by design). File ada, tetapi tidak bisa dicocokkan per serial."
+    },
+    "50": {
+      "status": "belum_aktif",
+      "note": "Log Empty Weight belum aktif di mesin (belum mengeluarkan data)."
+    },
+    "51": {
+      "status": "belum_aktif",
+      "note": "Log Empty Weight belum aktif di mesin (belum mengeluarkan data)."
+    },
+    "52": {
+      "status": "belum_aktif",
+      "note": "Log Empty Weight belum aktif di mesin (belum mengeluarkan data)."
+    },
+    "53": {
+      "status": "belum_aktif",
+      "note": "Log Empty Weight belum aktif di mesin (belum mengeluarkan data)."
+    }
+  },
+  "screening": {
+    "_comment": "Screening OK/NG per kode: nilai ukur dibandingkan batas UPPER/LOWER yang tertulis di baris file yang sama. NG bila nilai > upper atau < lower.",
+    "13": {
+      "label": "Berat W1",
+      "value": "WEIGHT",
+      "upper": "UPPER",
+      "lower": "LOWER",
+      "assumed": false,
+      "note": "Kolom WEIGHT, UPPER, LOWER di log WEIGHT1."
+    },
+    "22": {
+      "label": "Berat W2",
+      "value": "EM00102",
+      "upper": "DM05012",
+      "lower": "DM05013",
+      "assumed": true,
+      "note": "Dibaca dari pola data: EM00102 selalu berada di antara DM05013 (lower) dan DM05012 (upper), batas berbeda per model (+-40). Perlu konfirmasi tim mesin."
+    }
+  }
 }

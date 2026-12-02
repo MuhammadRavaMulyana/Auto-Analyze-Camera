@@ -3,15 +3,14 @@ import { getJSON, postForm, postNDJSON, sendJSON } from '../lib/api.js';
 import { $, $$, append, clear, el, icon } from '../lib/dom.js';
 import { fmtBytes, fmtDT, fmtInt } from '../lib/format.js';
 import { closeModal, confirmDialog, openModal, toast } from '../lib/ui.js';
+import { initChecksheet } from './checksheet.js';
+import { downloadFile } from './download.js';
+import { buildTrackingTable, notFoundNote, openBetweenPopup, qLegend, renderFlow } from './trace-view.js';
 
 const ALLOWED = ['csv', 'txt', 'xlsx', 'xlsm'];
 const CHUNK_FILES = 15;
 const CHUNK_BYTES = 30 * 1024 * 1024;
 const POS_CLASS = { W1: 'p1', W2: 'p2', CBT: 'p3', PRV: 'p4', EW: 'p5' };
-const STATE_TXT = {
-    lewat: 'Lewat', tidak_lewat: 'Tidak lewat', tidak_bisa: 'Tidak bisa ditrace',
-    tidak_ada_log: 'Log tidak ada', tanpa_serial: 'Log tanpa serial', tidak_mencakup: 'Log belum mencakup tanggal',
-};
 const FILE_STATUS = {
     ok: ['chip-ok', 'Masuk'], tanpa_serial: ['chip-okstar', 'Tanpa serial'], butuh_pos: ['chip-ng', 'Pilih pos'],
     gagal: ['chip-ng', 'Gagal'], diabaikan: ['chip-muted', 'Dilewati'], uploaded: ['chip-muted', 'Antri'],
@@ -43,6 +42,10 @@ async function loadMeta(date) {
     for (const p of META.positions) {
         append(leg, el('span', {}, el('b', {}, `${p.name}: `), [0, 1, 2, 3].map((n) => `${p.base + n} `).join(''), '(log 0 Barcode · 1 Request · 2 Proses · 3 Completed)'));
     }
+    leg.append(el('div', { style: { width: '100%', marginTop: '6px' } }, el('b', {}, 'Warna kotak kode:'), qLegend()));
+    const notes = META.stations.filter((s) => s.availability && s.availability !== 'aktif');
+    if (notes.length) leg.append(el('div', { style: { width: '100%', marginTop: '6px' } }, el('b', {}, 'Status log di mesin: '),
+        [...new Map(notes.map((s) => [s.availability_note, s])).values()].map((s) => el('div', { class: 'note' }, `• kode ${notes.filter((x) => x.availability_note === s.availability_note).map((x) => x.code).join(', ')}: ${s.availability_note}`))));
     fillDates();
 }
 
@@ -54,6 +57,7 @@ function fillDates() {
         clear(sel);
         if (id === '#trace-date') sel.append(el('option', { value: '' }, 'Semua tanggal'));
         if (!META.dates.length && id !== '#trace-date') sel.append(el('option', { value: '' }, 'Belum ada data'));
+        if (id === '#trk-date' && META.dates.length) sel.append(el('option', { value: '' }, 'Semua tanggal (untuk cari serial)'));
         opts.forEach((o) => sel.append(o.cloneNode(true)));
         if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
     }
@@ -65,7 +69,7 @@ function fillDates() {
     code.value = keepCode;
     const st = $('#trk-status');
     const keepSt = st.value;
-    clear(st).append(el('option', { value: '' }, 'Semua status'), el('option', { value: 'repeat' }, 'Ada pengulangan (indikasi NG)'));
+    clear(st).append(el('option', { value: '' }, 'Semua status'), el('option', { value: 'ng' }, 'Ada nilai NG (screening berat)'), el('option', { value: 'repeat' }, 'Ada pengulangan (indikasi NG)'));
     for (const p of META.positions) st.append(el('option', { value: `stop:${p.key}` }, `Berhenti di ${p.name}`));
     st.value = keepSt;
 }
@@ -288,16 +292,23 @@ function renderBatch(b) {
             kv('Perlu pilih pos', fmtInt(c.need_pos)),
             kv('Duplikat dilewati', fmtInt(c.duplicate)),
             kv('Dilewati · gagal', `${fmtInt(c.ignored)} · ${fmtInt(c.failed)}`)),
-        el('div', { class: 'hr' }),
-        el('div', { class: 'card-sub', style: { marginBottom: '6px' } }, 'Pos & log yang terbaca (kode standar)'),
-        coverageGrid(s),
+        el('div', { class: 'note', style: { marginTop: '10px' } }, 'Detail kode yang terbaca, peringatan data & serial per tanggal ada di bawah.'),
     );
+    // kode terbaca, peringatan & serial per tanggal: lebar penuh di bawah, berdampingan (tidak ada ruang kosong di samping)
+    const detail = clear($('#batch-detail'));
+    detail.append(el('div', { class: 'card' }, el('div', { class: 'card-sub', style: { marginBottom: '6px' } }, 'Pos & log yang terbaca (kode standar)'), coverageGrid(s)));
+    const known = new Set(META.stations.filter((x) => x.availability && x.availability !== 'aktif').map((x) => x.code));
     if (s.alerts?.length) {
-        card.append(el('div', { class: 'card-sub', style: { margin: '14px 0 6px' } }, 'Peringatan data'), alertList(s.alerts.map((a) => ({ ...a, tag: a.code ? `kode ${a.code}` : null }))));
+        const real = s.alerts.filter((a) => !(a.code && known.has(a.code)));
+        const info = s.alerts.filter((a) => a.code && known.has(a.code));
+        detail.append(el('div', { class: 'card' }, el('div', { class: 'card-sub', style: { marginBottom: '6px' } }, `Peringatan data (${real.length})`),
+            el('div', { class: 'alerts-scroll' }, alertList(real.map((a) => ({ ...a, tag: a.code ? `kode ${a.code}` : null }))),
+                info.length ? el('details', { class: 'rules', style: { marginTop: '8px' } }, el('summary', { class: 'note' }, `${info.length} catatan status log mesin (perbaikan / belum aktif / tanpa serial by design)`),
+                    alertList(info.map((a) => ({ ...a, level: 'muted', tag: `kode ${a.code}` })))) : null)));
     }
     if (s.per_date?.length) {
-        card.append(el('div', { class: 'card-sub', style: { margin: '14px 0 6px' } }, 'Serial per tanggal QR (klik untuk buka tabel)'),
-            el('div', { class: 'table-wrap', style: { maxHeight: '300px' } }, el('table', { class: 'tbl' },
+        detail.append(el('div', { class: 'card' }, el('div', { class: 'card-sub', style: { marginBottom: '6px' } }, 'Serial per tanggal QR (klik untuk buka tabel)'),
+            el('div', { class: 'table-wrap', style: { maxHeight: '320px' } }, el('table', { class: 'tbl' },
                 el('thead', {}, el('tr', {}, el('th', {}, 'Tanggal QR'), el('th', { class: 'r' }, 'Serial'), el('th', { class: 'r' }, 'Shift 1'), el('th', { class: 'r' }, 'Shift 2'))),
                 el('tbody', {}, s.per_date.map((d) => {
                     const tr = el('tr', { class: 'clickable' }, el('td', {}, el('b', {}, dmy(d.date))), el('td', { class: 'r' }, fmtInt(d.serials)),
@@ -308,8 +319,10 @@ function renderBatch(b) {
                         $('#logging').scrollIntoView({ behavior: 'smooth' });
                     });
                     return tr;
-                })))));
+                }))))));
     }
+    detail.classList.toggle('two', detail.children.length === 2);
+    detail.classList.toggle('three', detail.children.length === 3);
     renderFiles(b);
     // log tersimpan
     if (b.log?.length && consoleEl().querySelector('.console-empty')) {
@@ -433,6 +446,7 @@ function fileRow(f, b) {
 async function runTrace(q, date) {
     q = (q ?? $('#trace-q').value).trim();
     date = date ?? $('#trace-date').value;
+    const shift = $('#trace-shift').value;
     const box = clear($('#trace-result'));
     if (!q) return toast('Ketik serial number atau dc:kode dulu.', 'warn');
     box.append(el('div', { class: 'note' }, el('span', { class: 'spinner' }), ' Mencari…'));
@@ -441,14 +455,14 @@ async function runTrace(q, date) {
         if (date && !isDc) {
             return renderTrace(await getJSON('/api/trace/serial', { date, serial: q }));
         }
-        const { data } = await getJSON('/api/trace/search', { q, date });
+        const { data } = await getJSON('/api/trace/search', { q, date, shift });
         if (data.length === 1 && !isDc) return renderTrace(await getJSON('/api/trace/serial', { date: data[0].date, serial: data[0].serial }));
         clear(box);
         if (!data.length) {
-            box.append(el('div', { class: 'callout' }, icon('info', 16), `"${q}" tidak ditemukan di database${date ? ` untuk tanggal ${dmy(date)}` : ''}. Pastikan log tanggal tersebut sudah diupload.`));
+            box.append(el('div', { class: 'callout' }, icon('info', 16), `"${q}" tidak ditemukan di database${date ? ` untuk tanggal ${dmy(date)}` : ''}${shift ? ` di Shift ${shift}` : ''}. Pastikan log tanggal tersebut sudah diupload.`));
             return;
         }
-        box.append(el('div', { class: 'card-sub', style: { marginBottom: '8px' } }, `${data.length} hasil — pilih tanggal QR:`), choiceTable(data));
+        box.append(el('div', { class: 'card-sub', style: { marginBottom: '8px' } }, `${data.length} hasil${shift ? ` (Shift ${shift})` : ''} — pilih tanggal QR:`), choiceTable(data));
     } catch (e) {
         clear(box).append(el('div', { class: 'callout' }, icon('alert-octagon', 16), e.message));
     }
@@ -456,10 +470,10 @@ async function runTrace(q, date) {
 
 function choiceTable(data) {
     return el('div', { class: 'table-wrap' }, el('table', { class: 'tbl' },
-        el('thead', {}, el('tr', {}, ...['Tanggal QR', 'Serial', 'DC code', 'Jam pertama'].map((h) => el('th', {}, h)), el('th', { class: 'r' }, 'Kode tercatat'), el('th', { class: 'r' }, 'Jumlah catatan'))),
+        el('thead', {}, el('tr', {}, ...['Tanggal QR', 'Serial', 'DC code', 'Shift', 'Jam pertama'].map((h) => el('th', {}, h)), el('th', { class: 'r' }, 'Kode tercatat'), el('th', { class: 'r' }, 'Jumlah catatan'))),
         el('tbody', {}, data.map((d) => {
             const tr = el('tr', { class: 'clickable' }, el('td', {}, el('b', {}, dmy(d.date))), el('td', {}, el('b', {}, d.serial)), el('td', {}, d.dc_code ?? '–'),
-                el('td', {}, d.first_at ? d.first_at.slice(11, 19) : '–'), el('td', { class: 'r' }, fmtInt(d.codes)), el('td', { class: 'r' }, fmtInt(d.events)));
+                el('td', {}, d.shift ? `Shift ${d.shift}` : '–'), el('td', {}, d.first_at ? d.first_at.slice(11, 19) : '–'), el('td', { class: 'r' }, fmtInt(d.codes)), el('td', { class: 'r' }, fmtInt(d.events)));
             tr.addEventListener('click', () => openTrace(d.date, d.serial));
             return tr;
         }))));
@@ -478,48 +492,69 @@ export async function openTrace(date, serial) {
     }
 }
 
-function renderTrace(t) {
+const ALERT_TAG = { A: 'TIDAK LEWAT', B: 'DATA TIDAK ADA', NG: 'DIULANG', NGULANG: 'NG → DIULANG', NGLOLOS: 'NG LOLOS', DC: 'DC', JAM: 'JAM', QR: 'QR JANGGAL' };
+
+async function renderTrace(t) {
     const box = clear($('#trace-result'));
     if (!t.found) {
         box.append(el('div', { class: 'callout' }, icon('info', 16), `Serial ${t.serial} tidak tercatat pada tanggal QR ${dmy(t.date)}.`));
         if (t.other_dates?.length) box.append(el('div', { class: 'card-sub', style: { margin: '10px 0 6px' } }, 'Serial yang sama di tanggal lain:'), choiceTable(t.other_dates));
         return;
     }
-    box.append(el('div', { class: 'trace-summary' }, icon('git-branch', 18), ' ', t.summary));
-    // alur pos dengan panah
-    const flow = el('div', { class: 'flow', style: { marginTop: '14px' } });
-    t.flow.forEach((f, i) => {
-        if (i) flow.append(el('div', { class: 'flow-arrow' }, '→'));
-        flow.append(el('div', { class: `flow-step ${f.state}` },
-            el('h4', {}, el('span', {}, f.name), el('span', { class: 'note' }, `${f.base}–${f.base + 3}`)),
-            el('div', { class: 'st' }, STATE_TXT[f.state]),
-            el('div', { class: 'tm' }, f.first ? `${f.first.slice(11, 19)}${f.last && f.last !== f.first ? ` – ${f.last.slice(11, 19)}` : ''}` : '–'),
-            el('div', { class: 'flow-logs' }, f.logs.map((l) => el('div', { class: `flow-log ${l.state}`, title: `kode ${l.code} · ${STATE_TXT[l.state] || l.state}` },
-                String(l.code), el('span', { class: 'x' }, l.count > 1 ? `${l.count}×` : l.count ? '✓' : '–'))))));
-    });
-    box.append(flow);
-    box.append(el('div', { class: 'note', style: { margin: '4px 0 12px' } },
-        `DC code: ${t.dc_codes.join(', ') || '–'} · Shift ${t.shift ?? '–'} · ${fmtInt(t.events_total)} catatan · `,
-        el('a', { href: '#logging', onclick: () => { $('#trk-date').value = t.date; $('#trk-q').value = t.serial; loadTable(1); } }, 'lihat di tabel tracking')));
-    if (t.alerts.length) {
-        box.append(el('div', { class: 'card-sub', style: { margin: '6px 0' } }, 'Penjelasan & peringatan'),
-            alertList(t.alerts.map((a) => ({ ...a, tag: { A: 'TIDAK LEWAT', B: 'DATA TIDAK ADA', NG: 'DIULANG', DC: 'DC', JAM: 'JAM', QR: 'QR JANGGAL' }[a.type] || a.type }))));
+    const shift = $('#trace-shift').value;
+    if (shift && t.shift && String(t.shift) !== shift) {
+        box.append(el('div', { class: 'callout warn', style: { marginBottom: '10px' } }, icon('alert-triangle', 16),
+            `Serial ${t.serial} (tanggal QR ${dmy(t.date)}) tercatat di Shift ${t.shift}, bukan Shift ${shift}. Data tetap ditampilkan.`));
     }
+    const q = t.analysis?.overall?.quality || 'none';
+    box.append(el('div', { class: `trace-summary q-${q}` }, icon('git-branch', 18), ' ', t.summary));
+    // alur pos: kotak berwarna + panah (selisih antar pos), kotak kode & pos bisa diklik
+    const betweenBtn = el('button', { class: 'btn sm btn-primary', type: 'button' }, icon('activity', 14), 'Selisih antar pos & resume lengkap');
+    betweenBtn.addEventListener('click', () => openBetweenPopup(t));
+    box.append(el('div', { class: 'flow-wrap' }, renderFlow(t)),
+        el('div', { class: 'flow-foot' },
+            el('span', { class: 'note' }, `DC code: ${t.dc_codes.join(', ') || '–'} · Shift ${t.shift ?? '–'} · ${fmtInt(t.events_total)} catatan · `,
+                `total ${t.analysis?.between?.total != null ? Math.round(t.analysis.between.total / 6) / 10 : '–'} menit · `,
+                el('b', {}, 'arahkan kursor ke kotak untuk ringkasan, klik untuk detail')),
+            betweenBtn),
+        qLegend());
+    // penjelasan & peringatan (status log mesin yang sudah diketahui dipisah, tidak mengganggu)
+    const real = t.alerts.filter((a) => !a.known);
+    const known = t.alerts.filter((a) => a.known);
+    if (real.length) {
+        box.append(el('div', { class: 'card-sub', style: { margin: '10px 0 6px' } }, 'Penjelasan & peringatan'),
+            alertList(real.map((a) => ({ ...a, tag: ALERT_TAG[a.type] || a.type }))));
+    }
+    if (known.length) {
+        box.append(el('details', { class: 'rules', style: { marginTop: '8px' } }, el('summary', { class: 'note' }, `${known.length} catatan status log di mesin (perbaikan / belum aktif / tanpa serial by design)`),
+            alertList(known.map((a) => ({ ...a, tag: a.type })))));
+    }
+    // tabel format Data Logging (Tracking) untuk serial ini
+    const trkBox = el('div', { class: 'table-wrap' }, el('div', { class: 'note' }, el('span', { class: 'spinner' }), ' Memuat tabel…'));
+    box.append(el('div', { class: 'card-sub', style: { margin: '14px 0 6px' } }, `Tabel tracking serial ${t.serial} (format Data Logging)${shift ? ` · Shift ${shift}` : ''}`), trkBox);
+    getJSON('/api/trace/table', { date: t.date, q: t.serial, shift, per_page: 10 })
+        .then((d) => {
+            clear(trkBox);
+            if (!d.rows.length && shift) trkBox.append(el('div', { class: 'note', style: { padding: '8px' } }, `Tidak ada baris untuk Shift ${shift}.`));
+            else trkBox.append(buildTrackingTable(d, { positions: META.positions, onSerial: openTrace }));
+        })
+        .catch((e) => clear(trkBox).append(el('div', { class: 'note' }, e.message)));
     // tabel detail per kode
     const rows = t.codes.map((c) => {
-        const times = el('div', { class: 'times' }, c.events.length ? c.events.map((e) => el('span', { class: `time-chip ${!e.clock_ok ? 'bad' : c.events.length > 1 ? 'rep' : ''}`, title: e.clock_ok ? e.at : `${e.at} (jam mesin salah)` }, e.clock_ok ? e.time : `${e.at.slice(0, 10)} ${e.time}`)) : '–');
-        const meas = c.events.filter((e) => e.measure).map((e) => `${e.measure[0]} ${e.measure[1]}`).join(', ');
+        const times = el('div', { class: 'times' }, c.events.length ? c.events.map((e) => el('span', { class: `time-chip ${!e.clock_ok ? 'bad' : e.judgement === 'NG' ? 'ng' : ''}`, title: e.clock_ok ? e.at : `${e.at} (jam mesin salah)` }, e.clock_ok ? e.time : `${e.at.slice(0, 10)} ${e.time}`)) : '–');
+        const meas = c.events.filter((e) => e.value !== null && e.value !== undefined)
+            .map((e) => `${e.value}${e.upper !== null && e.upper !== undefined ? ` (${e.lower}–${e.upper}) ${e.judgement}` : ''}`).join(', ');
         const files = [...new Set(c.events.map((e) => e.file))].join(', ');
         return el('tr', { class: c.events.length ? '' : 'dim' },
-            el('td', {}, codeBadge(c.code, c.pos_key)), el('td', {}, el('b', {}, c.pos)), el('td', {}, c.log_label), el('td', {}, times),
-            el('td', {}, [...new Set(c.events.map((e) => e.dc_code).filter((v) => v !== null))].join(', ') || '–'),
+            el('td', {}, el('span', { class: `qbox q-${c.n ? c.quality : 'none'}` }, String(c.code))), el('td', {}, el('b', {}, c.pos)), el('td', {}, c.log_label), el('td', {}, times),
+            el('td', {}, [...new Set(c.events.map((e) => e.dc).filter((v) => v !== null && v !== undefined))].join(', ') || '–'),
             el('td', { class: 'note' }, meas || '–'), el('td', { class: 'std-name' }, files || '–'),
-            el('td', { class: 'wrap note', style: { whiteSpace: 'normal', minWidth: '220px' } }, c.events.length ? (c.events.length > 1 ? `diulang ${c.events.length}×` : 'tercatat') : c.reason));
+            el('td', { class: 'wrap note', style: { whiteSpace: 'normal', minWidth: '260px' } }, c.explain || c.reason || ''));
     });
-    box.append(el('div', { class: 'card-sub', style: { margin: '14px 0 6px' } }, 'Detail per kode pos & log mesin'),
-        el('div', { class: 'table-wrap' }, el('table', { class: 'tbl' },
-            el('thead', {}, el('tr', {}, ...['Kode', 'Pos', 'Log mesin', 'Jam', 'DC', 'Nilai ukur', 'File standar', 'Keterangan'].map((h) => el('th', {}, h)))),
-            el('tbody', {}, rows))));
+    box.append(el('details', { class: 'rules', style: { marginTop: '12px' } }, el('summary', {}, icon('table', 15), ' Detail per kode pos & log mesin'),
+        el('div', { class: 'table-wrap', style: { marginTop: '8px' } }, el('table', { class: 'tbl' },
+            el('thead', {}, el('tr', {}, ...['Kode', 'Pos', 'Log mesin', 'Jam', 'DC', 'Nilai (batas) hasil', 'File standar', 'Penjelasan'].map((h) => el('th', {}, h)))),
+            el('tbody', {}, rows)))));
 }
 
 /* ------------------------------------------------------------------ drill */
@@ -605,15 +640,19 @@ const hiddenPos = new Set();
 let trkPage = 1;
 let trkTimer = null;
 
+function trkParams() {
+    return {
+        date: $('#trk-date').value, shift: $('#trk-shift').value, status: $('#trk-status').value, code: $('#trk-code').value,
+        code_mode: $('#trk-code-mode').value, q: $('#trk-q').value.trim(), sort: $('#trk-sort').value,
+    };
+}
+
 async function loadTable(page = trkPage) {
     trkPage = page;
     const wrap = $('#trk-table');
     wrap.classList.add('chart-loading');
     try {
-        const d = await getJSON('/api/trace/table', {
-            date: $('#trk-date').value, shift: $('#trk-shift').value, status: $('#trk-status').value, code: $('#trk-code').value,
-            code_mode: $('#trk-code-mode').value, q: $('#trk-q').value.trim(), sort: $('#trk-sort').value, page, per_page: $('#trk-per').value,
-        });
+        const d = await getJSON('/api/trace/table', { ...trkParams(), page, per_page: $('#trk-per').value });
         renderTableSummary(d);
         renderTable(d);
     } catch (e) {
@@ -627,46 +666,22 @@ function renderTableSummary(d) {
     const s = d.summary;
     const box = clear($('#trk-summary'));
     append(box, [
-        el('span', { class: 'chip chip-muted' }, `${fmtInt(s.serials)} serial · tanggal QR ${dmy(d.date)}`),
+        el('span', { class: 'chip chip-muted' }, `${fmtInt(s.serials)} serial · ${d.date ? `tanggal QR ${dmy(d.date)}` : `semua tanggal (${s.dates} tanggal QR)`}`),
         el('span', { class: 'chip chip-info' }, `Shift 1: ${fmtInt(s.shift1)}`),
         el('span', { class: 'chip chip-info' }, `Shift 2: ${fmtInt(s.shift2)}`),
+        s.ng ? el('span', { class: 'chip chip-ng' }, icon('alert-octagon', 12), `Ada nilai NG: ${fmtInt(s.ng)}`) : null,
         s.repeats ? el('span', { class: 'chip chip-okstar' }, icon('alert-triangle', 12), `Ada pengulangan: ${fmtInt(s.repeats)}`) : null,
         ...s.stopped.filter((p) => p.stopped).map((p) => el('span', { class: 'chip chip-set' }, `Terakhir di ${p.name}: ${fmtInt(p.stopped)}`)),
         s.from ? el('span', { class: 'note' }, `${fmtDT(s.from)} s.d. ${fmtDT(s.to)}`) : null,
     ]);
+    const req = d.requested?.length || 0;
+    $('#trk-q-info').textContent = req > 1 ? `${req} serial dicari · ${req - (d.not_found?.length || 0)} ditemukan` : '';
 }
 
 function renderTable(d) {
     const posList = META.positions.filter((p) => !hiddenPos.has(p.key));
-    const thead = el('thead', {},
-        el('tr', {}, ...['#', 'DC code', 'Serial', 'Shift', 'Masuk', 'Log mesin'].map((h) => el('th', {}, h)),
-            ...posList.map((p) => el('th', {}, p.name, el('span', { class: 'codes' }, `kode ${p.base}–${p.base + 3}`)))));
-    const tbody = el('tbody', {});
-    const labels = ['Barcode (Log 0)', 'Request (Log 1)', 'Proses (Log 2)', 'Completed (Log 3)'];
-    d.rows.forEach((r, i) => {
-        for (let n = 0; n < 4; n++) {
-            const tr = el('tr', { class: n === 0 ? 'grp-start' : '' });
-            if (n === 0) {
-                const sc = el('td', { rowspan: 4, class: 'serial-cell', title: 'Klik untuk tracing lengkap' }, r.serial, r.repeats ? el('span', { class: 'rep-badge', title: 'Ada log yang tercatat lebih dari 1×' }, 'NG?') : null);
-                sc.addEventListener('click', () => openTrace(d.date, r.serial));
-                append(tr, [el('td', { rowspan: 4, class: 'muted' }, String((d.page - 1) * d.per_page + i + 1)), el('td', { rowspan: 4 }, r.dc_code ?? '–'), sc,
-                    el('td', { rowspan: 4 }, r.shift ? `Shift ${r.shift}` : '–'), el('td', { rowspan: 4 }, r.first_at ? r.first_at.slice(11, 19) : '–')]);
-            }
-            tr.append(el('td', { class: 'logname' }, labels[n]));
-            for (const p of posList) {
-                const code = p.base + n;
-                const times = r.cells[code] || [];
-                const td = el('td', { class: `tcell ${times.length ? '' : 'nodata'}`, title: `kode ${code}` });
-                if (!times.length) td.textContent = '–';
-                else times.forEach((t) => td.append(el('span', { class: `time-chip ${t.endsWith('*') ? 'bad' : times.length > 1 ? 'rep' : ''}` }, t)));
-                if (times.length > 1) td.append(el('span', { class: 'rep-badge' }, `${times.length}×`));
-                tr.append(td);
-            }
-            tbody.append(tr);
-        }
-    });
-    if (!d.rows.length) tbody.append(el('tr', {}, el('td', { colspan: 6 + posList.length, class: 'tbl-empty' }, 'Tidak ada data untuk filter ini.')));
-    clear($('#trk-table')).append(el('table', { class: 'tbl trk' }, thead, tbody));
+    clear($('#trk-notfound')).append(notFoundNote(d) || '');
+    clear($('#trk-table')).append(buildTrackingTable(d, { positions: posList, onSerial: openTrace, startNo: (d.page - 1) * d.per_page + 1 }));
     const pager = clear($('#trk-pager'));
     const prev = el('button', { class: 'btn sm', type: 'button', disabled: d.page <= 1 }, icon('chevron-left', 14), 'Sebelumnya');
     const next = el('button', { class: 'btn sm', type: 'button', disabled: d.page >= d.last_page }, 'Berikutnya', icon('chevron-right', 14));
@@ -686,20 +701,26 @@ function initTable() {
         });
         cols.append(b);
     }
+    clear($('#trk-legend')).append(qLegend());
     for (const id of ['#trk-date', '#trk-shift', '#trk-status', '#trk-code', '#trk-code-mode', '#trk-sort', '#trk-per']) {
         $(id).addEventListener('change', () => loadTable(1));
     }
-    $('#trk-q').addEventListener('input', () => {
+    const q = $('#trk-q');
+    const grow = () => {
+        q.rows = Math.min(5, Math.max(1, q.value.split('\n').length));
+    };
+    q.addEventListener('input', () => {
+        grow();
         clearTimeout(trkTimer);
-        trkTimer = setTimeout(() => loadTable(1), 350);
+        trkTimer = setTimeout(() => loadTable(1), 450);
     });
+    q.addEventListener('paste', () => setTimeout(grow, 0));
     $('#trk-export').addEventListener('click', () => {
-        const date = $('#trk-date').value;
-        if (!date) return toast('Belum ada data.', 'warn');
+        const p = trkParams();
+        if (!p.date && !p.q) return toast('Pilih tanggal QR, atau isi serial yang dicari.', 'warn');
         const u = new URL('/api/trace/export', window.location.origin);
-        u.searchParams.set('date', date);
-        if ($('#trk-shift').value) u.searchParams.set('shift', $('#trk-shift').value);
-        window.location.href = u.toString();
+        Object.entries(p).forEach(([k, v]) => v && u.searchParams.set(k, v));
+        downloadFile(u.toString(), p.q ? 'Menyiapkan Excel untuk serial yang dicari…' : 'Menyiapkan Excel 1 tanggal penuh (bisa ±30 detik)…');
     });
 }
 
@@ -867,6 +888,7 @@ export default async function init() {
         $('#drill-date').value = latest;
     }
     initTable();
+    initChecksheet({ openSerial: openTrace });
     renderDrillGrid();
     loadTable(1);
     const hist = await getJSON('/api/trace/batches', { per_page: 1 }).catch(() => null);
@@ -874,5 +896,5 @@ export default async function init() {
     loadHistory(1);
     const url = new URL(window.location.href);
     if (url.searchParams.get('serial')) openTrace(url.searchParams.get('date') || latest, url.searchParams.get('serial'));
-    if (window.location.hash === '#history') $('#history').scrollIntoView({ block: 'start' });
+    if (['#history', '#checksheet', '#logging'].includes(window.location.hash)) $(window.location.hash).scrollIntoView({ block: 'start' });
 }

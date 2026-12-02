@@ -405,6 +405,38 @@ def parse_rows(table: LogTable) -> Parsed:
     return out
 
 
+def _num(v) -> float | None:
+    v = str(v if v is not None else "").strip()
+    try:
+        return float(v) if v else None
+    except ValueError:
+        return None
+
+
+def apply_screening(code: int, events: list[dict]) -> int:
+    """Screening OK/NG (stations.json -> screening): nilai ukur dibanding UPPER/LOWER di baris yang sama.
+    Mengisi measure_value/label, limit_upper/lower, judgement. Mengembalikan jumlah baris NG."""
+    rule = (cfg().get("screening") or {}).get(str(code))
+    ng = 0
+    for e in events:
+        e.setdefault("limit_upper", None)
+        e.setdefault("limit_lower", None)
+        e.setdefault("judgement", None)
+        if not rule:
+            continue
+        x = json.loads(e["extra"]) if e.get("extra") else {}
+        up, lo = _num(x.get(rule["upper"])), _num(x.get(rule["lower"]))
+        val = _num(x.get(rule["value"]))
+        if val is None:
+            val = e.get("measure_value")
+        if up is None or lo is None or val is None or up <= lo:
+            continue
+        e.update(measure_value=val, measure_label=rule["label"], limit_upper=up, limit_lower=lo,
+                 judgement="NG" if (val > up or val < lo) else "OK")
+        ng += e["judgement"] == "NG"
+    return ng
+
+
 # ----------------------------------------------------------------------------- cocok data (fingerprint)
 def fingerprint(conn, log_no: int, events: list[dict], exclude_file: int | None = None) -> tuple[str | None, float, list]:
     sample = [e for e in events if e["clock_ok"]][:MAX_SAMPLE]
@@ -506,8 +538,8 @@ def insert_events(conn, file_id: int, code: int, events: list[dict]) -> int:
     # Catatan: VALUES harus berisi %s saja agar PyMySQL mengirim 1 INSERT multi-baris per chunk
     # (created_at memakai DEFAULT CURRENT_TIMESTAMP dari tabel).
     sql = ("INSERT IGNORE INTO trace_events (file_id, station_code, part_date, serial, dc_code, scanned_at, clock_ok, "
-           "date_source, prod_date, shift, row_no, measure_value, measure_label, extra) "
-           "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)")
+           "date_source, prod_date, shift, row_no, measure_value, measure_label, limit_upper, limit_lower, judgement, extra) "
+           "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)")
     inserted = 0
     with conn.cursor() as cur:
         for i in range(0, len(events), 2000):
@@ -515,7 +547,7 @@ def insert_events(conn, file_id: int, code: int, events: list[dict]) -> int:
             inserted += cur.executemany(sql, [
                 (file_id, code, e["part_date"], e["serial"], e["dc_code"], e["scanned_at"], e["clock_ok"],
                  e["date_source"], e["prod_date"], e["shift"], e["row_no"], e["measure_value"], e["measure_label"],
-                 e["extra"]) for e in chunk]) or 0
+                 e.get("limit_upper"), e.get("limit_lower"), e.get("judgement"), e["extra"]) for e in chunk]) or 0
     return inserted
 
 
@@ -677,6 +709,11 @@ def process_file(conn, f: dict, log, forced_pos: str | None = None, allow_finger
         issues.append({"level": "warn", "msg": f"File tidak punya kolom serial (isi: {cols or '-'}) — tidak bisa dicocokkan per "
                                                f"serial{(' — ' + desc) if desc else ''}."})
     else:
+        ng = apply_screening(code, parsed.events)
+        if ng:
+            rule = cfg()["screening"][str(code)]
+            issues.append({"level": "warn", "msg": f"{ng} baris {rule['label']} di luar batas UPPER/LOWER (NG) — "
+                                                   "dicek di tracing: diulang sampai OK (kuning) atau lolos tanpa ulang (merah)"})
         inserted = insert_events(conn, fid, code, parsed.events)
     dup = len(parsed.events) - inserted
     pdates = [e["part_date"] for e in parsed.events]
@@ -981,6 +1018,7 @@ def export_tracking(conn, part_date: date, shift: int | None, out: Path) -> dict
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.cell_range import CellRange
 
     rows = query_all(conn, "SELECT e.serial, e.dc_code, e.station_code, e.scanned_at, e.clock_ok, e.shift "
                            "FROM trace_events e WHERE e.part_date = %s ORDER BY e.scanned_at", (part_date,))
@@ -1034,7 +1072,8 @@ def export_tracking(conn, part_date: date, shift: int | None, out: Path) -> dict
                 c.alignment = Alignment(vertical="center", wrap_text=True,
                                         horizontal="center" if j != 6 else "left")
         for j in range(1, 6):
-            ws.merge_cells(start_row=r, start_column=j, end_row=r + 3, end_column=j)
+            # tambah langsung: ws.merge_cells memeriksa semua merge lain (O(n^2)) -> sangat lambat untuk ribuan serial
+            ws.merged_cells.ranges.add(CellRange(min_row=r, min_col=j, max_row=r + 3, max_col=j))
         r += 4
     widths = [6, 9, 14, 12, 9, 20] + [16] * len(pos_list)
     for j, w in enumerate(widths, start=1):

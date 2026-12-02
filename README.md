@@ -171,9 +171,39 @@ Standar ada di `analyzer/config/stations.json` (dibaca Python **dan** Laravel; t
 * **Alasan kolom kosong** di tracing: *tidak lewat* (log ada untuk tanggal itu, serial tidak ada) vs *tidak bisa
   ditrace* (log tidak ada / folder kosong / file tanpa kolom serial / log belum mencakup tanggal itu).
 
+**Screening OK/NG & warna kotak kode** (aturan di `analyzer/config/stations.json` → `screening`, analisa di
+`app/Services/TraceAnalyzer.php`): nilai ukur dibanding batas UPPER/LOWER yang tertulis di baris log yang sama.
+Kode 13 = `WEIGHT` vs `UPPER`/`LOWER` (log WEIGHT1). Kode 22 = `EM00102` vs `DM05013` (lower) / `DM05012` (upper) —
+dibaca dari pola data, perlu konfirmasi tim mesin. Torsi PRV (kode 43) belum punya batas di file sehingga tidak dinilai.
+
+| Warna | Arti |
+|---|---|
+| Hijau | lewat 1× tanpa pengulangan, nilai (bila ada) dalam batas |
+| Kuning | diulang di log yang sama, hasil akhir OK — termasuk nilai NG (mis. 65533) yang diulang sampai OK |
+| Merah | hasil terakhir di log itu NG (out of range) dan tidak diulang lagi → lolos padahal NG |
+| Abu | tidak ada catatan (log tidak ada / tidak lewat / tanpa serial) |
+
+Cycle di 1 pos dihitung ulang setiap kali log yang sama muncul lagi (urutan log boleh tidak rapi, mis. log2 ditulis
+1 detik sesudah log3). Selisih yang dihitung: antar cycle di 1 log (klik kotak kode), antar log di 1 pos (klik kotak
+pos), antar pos (tombol *Selisih antar pos & resume lengkap*). Nilai ≥ 65000 ditandai tidak wajar (error/overflow).
+
+**Status log di mesin** (`stations.json` → `availability`): kode 21 = sedang diperbaiki di mesin; kode 50–53 =
+Empty Weight belum aktif; kode 23 & 33 = program tidak mengeluarkan serial (by design). Ditampilkan sebagai catatan,
+bukan peringatan data hilang.
+
+**Data Logging (Tracking)**: kotak cari menerima banyak serial sekaligus (`2115, 2140 2174` / baris baru), tanggal
+"Semua tanggal" untuk lintas tanggal QR. Export Excel (dibuat Laravel → dirender `cli.py xlsx-render`): sheet
+*Tracking* (matriks berwarna + status + resume per serial), *Alur per Serial* (kotak pos + panah selisih + matriks),
+*Kode & Warna*. 1 tanggal penuh (±3.000 serial) ± 5 detik.
+
+**Checksheet masalah** (bagian 04, tabel `trace_checksheets` + `trace_checksheet_items`): input format kertas (NO,
+POS dropdown, PART NO, MODEL, SERIAL, Qty, MASALAH, ACTION, Status) → tombol **Resume** menganalisa tiap serial
+(dicari dari tanggal + shift checksheet; shift Malam tanggal X juga mencari produksi X-1 shift 2) → kolom resume +
+Excel 2 sheet (checksheet + resume, alur kotak-panah & matriks per serial).
+
 **Tabel database** (migration `2026_11_30_000001_create_trace_tables.php`): `trace_stations` (master kode),
 `trace_batches` (riwayat upload), `trace_files` (nama asli → nama standar, kode, hasil baca per file),
-`trace_events` (1 baris per serial per log mesin — inti tracing), plus view siap baca `v_trace_events` dan
+`trace_events` (1 baris per serial per log mesin — inti tracing; kolom `limit_upper`, `limit_lower`, `judgement` dari migration `2026_12_02_000001`), plus view siap baca `v_trace_events` dan
 `v_trace_resume` (1 baris per serial: kode yang dilewati, jam pertama/terakhir).
 View `v_trace_rename` (migration `2026_12_01_000001`): daftar rename otomatis — nama asli → nama standar, kode, pos,
 log, folder asal, dan lokasi file standar (`storage/app/private/trace/standar/<POS>/`, kolom `kode` di ujung kanan).

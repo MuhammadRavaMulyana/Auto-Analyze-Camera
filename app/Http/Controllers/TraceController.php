@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Services\AnalyzerService;
+use App\Services\TraceExcel;
 use App\Services\TraceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -274,7 +274,9 @@ class TraceController extends Controller
 
     public function search(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->trace->search((string) $request->query('q', ''), $this->dateParam($request))]);
+        $shift = in_array($request->query('shift'), ['1', '2'], true) ? (int) $request->query('shift') : null;
+
+        return response()->json(['data' => $this->trace->search((string) $request->query('q', ''), $this->dateParam($request), 30, $shift)]);
     }
 
     public function serial(Request $request): JsonResponse
@@ -298,35 +300,55 @@ class TraceController extends Controller
         ));
     }
 
-    public function table(Request $request): JsonResponse
+    /** Filter tabel tracking (dipakai tabel di web & export Excel). */
+    private function tableFilters(Request $request): array
     {
-        return response()->json($this->trace->table([
+        return [
             'date' => $this->dateParam($request),
             'shift' => in_array($request->query('shift'), ['1', '2'], true) ? (int) $request->query('shift') : null,
             'status' => (string) $request->query('status', ''),
             'code' => $request->query('code') ? (int) $request->query('code') : null,
             'code_mode' => $request->query('code_mode') === 'tidak' ? 'tidak' : 'ada',
-            'q' => trim((string) $request->query('q', '')),
+            'q' => mb_substr(trim((string) $request->query('q', '')), 0, 4000),
             'sort' => (string) $request->query('sort', 'first'),
             'page' => (int) $request->query('page', 1),
             'per_page' => (int) $request->query('per_page', 25),
-        ]));
+        ];
     }
 
-    public function export(Request $request)
+    public function table(Request $request): JsonResponse
     {
-        $date = $this->dateParam($request);
-        abort_unless($date, 422, 'Pilih tanggal');
-        $shift = in_array($request->query('shift'), ['1', '2'], true) ? $request->query('shift') : null;
-        $name = 'Log_Tracking_Line1_'.date('dMY', strtotime($date)).($shift ? "_Shift{$shift}" : '').'.xlsx';
-        $rel = 'trace/export/'.Str::random(8).'_'.$name;
-        $args = ['trace-export', '--date', $date, '--out', Storage::disk('local')->path($rel)];
-        if ($shift) {
-            array_push($args, '--shift', $shift);
-        }
-        $this->analyzer->assertOk($this->analyzer->run($args, null, 600), 'Export tracking');
+        return response()->json($this->trace->table($this->tableFilters($request)));
+    }
 
-        return response()->download(Storage::disk('local')->path($rel), $name)->deleteFileAfterSend();
+    /**
+     * Export Excel format Log Tracking + warna screening + resume per serial.
+     * Bisa 1 tanggal penuh, atau daftar serial (q = "2115, 2116 ...", boleh lintas tanggal bila tanggal dikosongkan).
+     */
+    public function export(Request $request, TraceExcel $xl)
+    {
+        @set_time_limit(0);
+        $f = $this->tableFilters($request);
+        $all = $this->trace->tableAll($f);
+        $rows = $all['rows'];
+        abort_if(! $rows, 404, 'Tidak ada data untuk filter ini.');
+        $shift = $f['shift'];
+        $dateTxt = $all['date'] ? date('d-m-Y', strtotime($all['date'])) : 'semua tanggal';
+        $title = "Log Tracking Line 1 — tanggal QR {$dateTxt}".($shift ? " · Shift {$shift}" : '')
+            .($f['q'] !== '' ? ' · cari: '.mb_substr($f['q'], 0, 80) : '').' · '.count($rows).' serial';
+        $sheets = [$xl->tracking($rows, $title)];
+        if (count($rows) <= 600) {
+            $sheets[] = $xl->flowSheet(array_map(fn ($r, $i) => [
+                'head' => 'No '.($i + 1)." · Serial {$r['serial']} · tanggal QR ".date('d-m-Y', strtotime($r['date']))
+                    .' · DC '.($r['dc_code'] ?? '-').' · Shift '.($r['shift'] ?? '-').' · '.($r['verdict'] ?? ''),
+                'analysis' => $r['analysis'], 'resume' => $r['resume'] ?? '',
+            ], $rows, array_keys($rows)));
+        }
+        $sheets[] = $xl->legendSheet();
+        $name = 'Log_Tracking_Line1_'.($all['date'] ? date('dMY', strtotime($all['date'])) : 'multi').($shift ? "_Shift{$shift}" : '')
+            .($f['q'] !== '' ? '_'.count($rows).'serial' : '').'.xlsx';
+
+        return response()->download($xl->render($sheets, $name), $name)->deleteFileAfterSend();
     }
 
     private function dateParam(Request $request): ?string

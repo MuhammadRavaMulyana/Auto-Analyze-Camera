@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AnalysisController;
+use App\Http\Controllers\ChecksheetController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\MonitoringController;
@@ -66,5 +67,13 @@ Route::prefix('api')->name('api.')->group(function () {
         Route::get('/drill', [TraceController::class, 'drill'])->name('drill');
         Route::get('/table', [TraceController::class, 'table'])->name('table');
         Route::get('/export', [TraceController::class, 'export'])->name('export');
+        // checksheet masalah harian + resume sistem
+        Route::get('/checksheets', [ChecksheetController::class, 'index'])->name('checksheets');
+        Route::post('/checksheets', [ChecksheetController::class, 'store'])->name('checksheets.store');
+        Route::get('/checksheets/{id}', [ChecksheetController::class, 'show'])->whereNumber('id')->name('checksheets.show');
+        Route::put('/checksheets/{id}', [ChecksheetController::class, 'update'])->whereNumber('id')->name('checksheets.update');
+        Route::delete('/checksheets/{id}', [ChecksheetController::class, 'destroy'])->whereNumber('id')->name('checksheets.destroy');
+        Route::post('/checksheets/{id}/resume', [ChecksheetController::class, 'resume'])->whereNumber('id')->name('checksheets.resume');
+        Route::get('/checksheets/{id}/export', [ChecksheetController::class, 'export'])->whereNumber('id')->name('checksheets.export');
     });
 });

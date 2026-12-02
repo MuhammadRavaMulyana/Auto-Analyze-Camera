@@ -18,6 +18,74 @@ class TraceService
         return $this->stations ??= DB::table('trace_stations')->orderBy('code')->get()->keyBy('code');
     }
 
+    private ?TraceAnalyzer $analyzer = null;
+
+    private ?array $coverageCache = null;
+
+    private array $coveredCache = [];
+
+    public function analyzer(): TraceAnalyzer
+    {
+        return $this->analyzer ??= new TraceAnalyzer($this);
+    }
+
+    /**
+     * Status kode yang TIDAK punya catatan untuk serial ini (alasan kosong).
+     *
+     * @param  int[]  $present  kode yang punya catatan
+     * @return array<int, array{state:string, reason:string}>
+     */
+    public function missingStates(string $date, array $present): array
+    {
+        $cov = $this->coverageCache ??= $this->coverage();
+        // kode yang punya catatan (serial apa pun) di tanggal QR ini = log-nya benar-benar mencakup tanggal ini
+        $covered = $this->coveredCache[$date] ??= DB::table('trace_events')->where('part_date', $date)->distinct()
+            ->pluck('station_code')->map(fn ($c) => (int) $c)->flip()->all();
+        $out = [];
+        foreach ($this->stations() as $code => $s) {
+            if (! in_array((int) $code, $present, true)) {
+                [$state, $reason] = $this->missingReason($cov[$code], isset($covered[(int) $code]), $s);
+                $out[(int) $code] = ['state' => $state, 'reason' => $reason];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Analisa banyak serial sekaligus (1 query per tanggal QR).
+     *
+     * @param  array<int, array{date:string, serial:string}>  $pairs
+     * @return array<string, array> key "Y-m-d|serial"
+     */
+    public function analyzeMany(array $pairs): array
+    {
+        $byDate = [];
+        foreach ($pairs as $p) {
+            $byDate[$p['date']][] = $p['serial'];
+        }
+        $out = [];
+        foreach ($byDate as $date => $serials) {
+            foreach (array_chunk(array_values(array_unique($serials)), 500) as $chunk) {
+                $rows = DB::table('trace_events')->where('part_date', $date)->whereIn('serial', $chunk)
+                    ->get(['serial', 'station_code', 'scanned_at', 'clock_ok', 'dc_code', 'shift', 'measure_label', 'measure_value',
+                        'limit_upper', 'limit_lower', 'judgement'])->groupBy('serial');
+                foreach ($chunk as $serial) {
+                    $evs = $rows->get($serial, collect());
+                    $present = $evs->pluck('station_code')->map(fn ($c) => (int) $c)->unique()->all();
+                    $a = $this->analyzer()->analyze($evs, $this->missingStates($date, $present));
+                    $a['dc_codes'] = $evs->pluck('dc_code')->filter(fn ($v) => $v !== null)->unique()->values()->all();
+                    $first = $evs->where('clock_ok', 1)->sortBy('scanned_at')->first();
+                    $a['shift'] = $first->shift ?? null;
+                    $a['found'] = $evs->isNotEmpty();
+                    $out["{$date}|{$serial}"] = $a;
+                }
+            }
+        }
+
+        return $out;
+    }
+
     /** @return array<int, array{key:string,name:string,order:int,base:int}> */
     public function positions(): array
     {
@@ -62,6 +130,7 @@ class TraceService
             $out[$code] = [
                 'code' => (int) $code, 'pos_key' => $s->pos_key, 'pos' => $s->pos_name, 'log_no' => (int) $s->log_no,
                 'log_label' => $s->log_label, 'description' => $s->description,
+                'availability' => $s->availability ?? 'aktif', 'availability_note' => $s->availability_note ?? null, 'screening' => $s->screening ?? null,
                 'files_serial' => (int) ($r->files_serial ?? 0), 'files_no_serial' => (int) ($r->files_no_serial ?? 0),
                 'date_from' => $r->date_from ?? null, 'date_to' => $r->date_to ?? null,
                 'scan_from' => $r->scan_from ?? null, 'scan_to' => $r->scan_to ?? null,
@@ -73,7 +142,7 @@ class TraceService
     }
 
     /** Cari serial / DC code: daftar identitas yang cocok (bisa > 1 tanggal). */
-    public function search(string $q, ?string $date = null, int $limit = 30): array
+    public function search(string $q, ?string $date = null, int $limit = 30, ?int $shift = null): array
     {
         $q = trim($q);
         $query = DB::table('trace_events')->selectRaw(
@@ -93,9 +162,20 @@ class TraceService
             $query->where('part_date', $date);
         }
 
-        return $query->groupBy('part_date', 'serial')->orderByDesc('part_date')->orderBy('first_at')->limit($limit)->get()
-            ->map(fn ($r) => ['date' => $r->part_date, 'serial' => $r->serial, 'dc_code' => $r->dc_code,
-                'events' => (int) $r->events, 'codes' => (int) $r->codes, 'first_at' => $r->first_at])->all();
+        $rows = $query->groupBy('part_date', 'serial')->orderByDesc('part_date')->orderBy('first_at')->limit($shift ? $limit * 3 : $limit)->get()
+            ->map(function ($r) {
+                // shift = shift scan pertama (jam valid) serial ini
+                $first = DB::table('trace_events')->where('part_date', $r->part_date)->where('serial', $r->serial)
+                    ->orderByDesc('clock_ok')->orderBy('scanned_at')->value('shift');
+
+                return ['date' => $r->part_date, 'serial' => $r->serial, 'dc_code' => $r->dc_code, 'shift' => $first !== null ? (int) $first : null,
+                    'events' => (int) $r->events, 'codes' => (int) $r->codes, 'first_at' => $r->first_at];
+            });
+        if ($shift) {
+            $rows = $rows->where('shift', $shift)->values();
+        }
+
+        return $rows->take($limit)->all();
     }
 
     /** Tracing lengkap 1 serial: alur pos, tabel per kode, kesimpulan & alert. */
@@ -107,42 +187,27 @@ class TraceService
             ->where('e.part_date', $date)->where('e.serial', $serial)
             ->orderByDesc('e.clock_ok')->orderBy('e.scanned_at')
             ->get(['e.id', 'e.station_code', 'e.scanned_at', 'e.clock_ok', 'e.dc_code', 'e.shift', 'e.prod_date', 'e.measure_label',
-                'e.measure_value', 'e.date_source', 'f.standard_name', 'f.original_name', 'f.batch_id', 'f.id as file_id']);
-        $cov = $this->coverage();
-        // kode yang punya catatan (serial apa pun) di tanggal QR ini = log-nya benar-benar mencakup tanggal ini
-        $covered = DB::table('trace_events')->where('part_date', $date)->distinct()->pluck('station_code')
-            ->map(fn ($c) => (int) $c)->flip();
-        $byCode = $events->groupBy('station_code');
+                'e.measure_value', 'e.limit_upper', 'e.limit_lower', 'e.judgement', 'e.date_source',
+                'f.standard_name', 'f.original_name', 'f.batch_id', 'f.id as file_id']);
+        $missing = $this->missingStates($date, $events->pluck('station_code')->map(fn ($c) => (int) $c)->unique()->all());
+        $analysis = $this->analyzer()->analyze($events, $missing);
         $positions = $this->positions();
 
         $codes = [];
-        foreach ($this->stations() as $code => $s) {
-            $evs = $byCode->get($code, collect());
-            $c = $cov[$code];
-            $state = 'lewat';
-            $reason = null;
-            if ($evs->isEmpty()) {
-                [$state, $reason] = $this->missingReason($c, $covered->has((int) $code));
-            }
-            $codes[$code] = [
-                'code' => (int) $code, 'pos_key' => $s->pos_key, 'pos' => $s->pos_name, 'log_no' => (int) $s->log_no,
-                'log_label' => $s->log_label, 'state' => $state, 'reason' => $reason,
-                'events' => $evs->map(fn ($e) => [
-                    'time' => substr($e->scanned_at, 11, 8), 'at' => $e->scanned_at, 'clock_ok' => (bool) $e->clock_ok,
-                    'dc_code' => $e->dc_code, 'shift' => $e->shift, 'measure' => $e->measure_value !== null ? [$e->measure_label, $e->measure_value] : null,
-                    'file' => $e->standard_name ?: $e->original_name, 'file_id' => $e->file_id, 'batch_id' => $e->batch_id,
-                    'linked' => $e->date_source !== 'qr',
-                ])->values()->all(),
-            ];
+        foreach ($analysis['codes'] as $code => $a) {
+            $codes[$code] = $a + ['reason' => $a['n'] ? null : ($missing[$code]['reason'] ?? null)];
+            $codes[$code]['events'] = array_map(fn ($e) => $e + [
+                'dc_code' => $e['dc'], 'measure' => $e['value'] !== null ? [$e['label'], $e['value']] : null,
+            ], $a['events']);
         }
 
         // ringkasan per pos
         $flow = [];
         foreach ($positions as $p) {
             $cells = array_values(array_filter($codes, fn ($c) => $c['pos_key'] === $p['key']));
-            $evs = collect($cells)->flatMap(fn ($c) => $c['events'])->filter(fn ($e) => $e['clock_ok']);
+            $pa = $analysis['positions'][$p['key']];
             $states = array_column($cells, 'state');
-            if ($evs->isNotEmpty() || in_array('lewat', $states, true)) {
+            if ($pa['n_events'] > 0 || in_array('lewat', $states, true)) {
                 $st = 'lewat';
             } elseif (in_array('tidak_lewat', $states, true)) {
                 $st = 'tidak_lewat';
@@ -151,8 +216,12 @@ class TraceService
             }
             $flow[] = [
                 'key' => $p['key'], 'name' => $p['name'], 'base' => $p['base'], 'state' => $st,
-                'first' => $evs->min('at'), 'last' => $evs->max('at'),
-                'logs' => array_map(fn ($c) => ['code' => $c['code'], 'log_no' => $c['log_no'], 'state' => $c['state'], 'count' => count($c['events'])], $cells),
+                'first' => $pa['first'], 'last' => $pa['last'], 'dwell' => $pa['dwell'], 'quality' => $pa['quality'],
+                'cycles' => count($pa['cycles']), 'summary' => $pa['summary'],
+                'shifts' => array_values(array_unique(array_merge(...array_map(fn ($c) => $c['shifts'], $cells)))),
+                'logs' => array_map(fn ($c) => ['code' => $c['code'], 'log_no' => $c['log_no'], 'state' => $c['state'], 'count' => $c['n'],
+                    'quality' => $c['quality'], 'quality_label' => $c['quality_label'], 'explain' => $c['explain'],
+                    'first' => $c['first'], 'last' => $c['last'], 'shifts' => $c['shifts'], 'ng' => $c['ng']], $cells),
             ];
         }
 
@@ -175,13 +244,20 @@ class TraceService
             'flow' => $flow,
             'codes' => array_values($codes),
             'alerts' => $alerts,
+            'analysis' => ['positions' => $analysis['positions'], 'between' => $analysis['between'], 'overall' => $analysis['overall']],
             'summary' => $found ? $this->sentence($serial, $date, $dcs, $flow, $reached, $ok) : null,
             'other_dates' => $found ? [] : $this->search($serial),
         ];
     }
 
-    private function missingReason(array $c, bool $hasDate): array
+    /** Status & alasan kode yang tidak punya catatan serial ini. */
+    public function missingReason(array $c, bool $hasDate, ?object $s = null): array
     {
+        // status mesin yang sudah diketahui (stations.json -> availability): perbaikan | belum_aktif | tanpa_serial (by design)
+        $avail = $s->availability ?? 'aktif';
+        if ($c['files_serial'] === 0 && $avail !== 'aktif' && ! empty($s->availability_note)) {
+            return [$avail, $s->availability_note];
+        }
         if ($c['files_serial'] === 0 && $c['files_no_serial'] === 0) {
             return ['tidak_ada_log', 'Log '.$c['log_label'].' '.$c['pos'].' belum ada / belum diupload (folder kosong).'];
         }
@@ -227,31 +303,39 @@ class TraceService
                     'msg' => 'Barang tercatat di log lain pos ini, tetapi tidak di log ini — proses di pos ini kemungkinan tidak selesai / terputus.'];
             }
         }
-        // B. log tidak ada / tanpa kolom serial
+        // screening OK/NG + pengulangan (warna kotak: merah = NG lolos, kuning = diulang)
+        foreach ($codes as $c) {
+            $n = count($c['events']);
+            $times = implode(', ', array_map(fn ($e) => $e['time'], $c['events']));
+            if (($c['quality'] ?? null) === 'red') {
+                $alerts[] = ['type' => 'NGLOLOS', 'level' => 'error', 'pos' => $c['pos_key'], 'code' => $c['code'],
+                    'title' => "NG lolos: {$c['pos']} {$c['log_label']} (kode {$c['code']})", 'msg' => $c['explain']." Jam: {$times}."];
+            } elseif ($n > 1) {
+                $alerts[] = ['type' => ! empty($c['ng']) ? 'NGULANG' : 'NG', 'level' => 'warn', 'pos' => $c['pos_key'], 'code' => $c['code'],
+                    'title' => "{$c['pos']} {$c['log_label']}: tercatat {$n}× (kode {$c['code']})",
+                    'msg' => ($c['explain'] ?? 'Diulang berarti barang diproses ulang di pos ini — indikasi NG / retry.')." Jam: {$times}."
+                        .($c['total_gap'] !== null ? ' Total jeda cycle pertama → terakhir: '.TraceAnalyzer::dur($c['total_gap']).'.' : '')];
+            }
+        }
+        // B. log tidak ada / tanpa kolom serial; status mesin yang sudah diketahui ditampilkan sebagai info terpisah
         $grouped = [];
         foreach ($codes as $c) {
-            if (in_array($c['state'], ['tidak_ada_log', 'tanpa_serial', 'tidak_mencakup'], true)) {
+            if (in_array($c['state'], ['tidak_ada_log', 'tanpa_serial', 'tidak_mencakup', 'perbaikan', 'belum_aktif'], true)) {
                 $grouped[$c['state']][] = $c;
             }
         }
-        $labels = ['tidak_ada_log' => 'Log tidak ada / folder kosong', 'tanpa_serial' => 'Log tanpa kolom serial', 'tidak_mencakup' => 'Log belum mencakup tanggal ini'];
+        $labels = ['tidak_ada_log' => 'Log tidak ada / folder kosong', 'tanpa_serial' => 'Log tanpa kolom serial', 'tidak_mencakup' => 'Log belum mencakup tanggal ini',
+            'perbaikan' => 'Log sedang diperbaiki di mesin', 'belum_aktif' => 'Log belum aktif di mesin'];
+        $stations = $this->stations();
         foreach ($grouped as $state => $list) {
             foreach (collect($list)->groupBy('pos_key') as $items) {
                 $first = $items->first();
                 $logs = $items->map(fn ($c) => 'log'.$c['log_no'].' (kode '.$c['code'].')')->implode(', ');
-                $alerts[] = ['type' => 'B', 'level' => 'info', 'pos' => $first['pos_key'],
+                $known = ($stations->get($first['code'])->availability ?? 'aktif') !== 'aktif';
+                $type = $known ? ['perbaikan' => 'PERBAIKAN', 'belum_aktif' => 'BELUM AKTIF', 'tanpa_serial' => 'BY DESIGN'][$state] ?? 'B' : 'B';
+                $alerts[] = ['type' => $type, 'level' => $known ? 'muted' : 'info', 'pos' => $first['pos_key'], 'known' => $known,
                     'title' => "{$first['pos']} → {$logs}: {$labels[$state]}",
-                    'msg' => $first['reason'].' Kosongnya kolom ini bukan berarti barang tidak lewat — datanya memang tidak bisa ditrace.'];
-            }
-        }
-        // pengulangan (indikasi NG / proses ulang)
-        foreach ($codes as $c) {
-            $n = count($c['events']);
-            if ($n > 1) {
-                $times = implode(', ', array_map(fn ($e) => $e['time'], $c['events']));
-                $alerts[] = ['type' => 'NG', 'level' => 'warn', 'pos' => $c['pos_key'], 'code' => $c['code'],
-                    'title' => "{$c['pos']} {$c['log_label']}: tercatat {$n}× (kode {$c['code']})",
-                    'msg' => "Jam: {$times}. Diulang berarti barang diproses ulang di pos ini — indikasi NG / retry."];
+                    'msg' => $first['reason'].($known ? '' : ' Kosongnya kolom ini bukan berarti barang tidak lewat — datanya memang tidak bisa ditrace.')];
             }
         }
         if (count($dcs) > 1) {
@@ -352,84 +436,160 @@ class TraceService
         ];
     }
 
-    /** Tabel tracking per tanggal QR (format Log Tracking Sheet1). */
-    public function table(array $f): array
+    /**
+     * Isi kotak pencarian tabel: "2115" | "2115, 2116 2117" | "dc:401" | "401" (serial atau DC).
+     *
+     * @return array{serials: string[], dc: ?int, single: ?string}
+     */
+    public static function parseQuery(string $q): array
     {
-        $date = $f['date'] ?: DB::table('trace_events')->max('part_date');
-        $perPage = min(200, max(10, (int) ($f['per_page'] ?? 25)));
-        $page = max(1, (int) ($f['page'] ?? 1));
-        $posOrder = collect($this->positions())->pluck('order', 'key');
+        $q = trim($q);
+        if ($q === '') {
+            return ['serials' => [], 'dc' => null, 'single' => null];
+        }
+        if (preg_match('/^(dc|DC)\s*[:=]?\s*(\d+)$/', $q, $m)) {
+            return ['serials' => [], 'dc' => (int) $m[2], 'single' => null];
+        }
+        $tokens = array_values(array_filter(preg_split('/[\s,;]+/', $q), fn ($t) => $t !== ''));
+        $serials = array_values(array_unique(array_filter(array_map(fn ($t) => self::normSerial($t), $tokens))));
+        if (count($tokens) === 1) {
+            return ['serials' => $serials, 'dc' => null, 'single' => $tokens[0]];
+        }
 
+        return ['serials' => $serials, 'dc' => null, 'single' => null];
+    }
+
+    /**
+     * Query identitas (tanggal QR + serial) sesuai filter tabel tracking.
+     * Tanpa tanggal + ada daftar serial = cari di semua tanggal.
+     */
+    private function identQuery(array $f): array
+    {
+        $pq = self::parseQuery((string) ($f['q'] ?? ''));
+        $date = $f['date'] ?? null;
+        $allDates = ! $date && ($pq['serials'] || $pq['dc'] !== null);
+        if (! $date && ! $allDates) {
+            $date = DB::table('trace_events')->max('part_date');
+        }
+        $posOrder = collect($this->positions())->pluck('order', 'key');
         $ident = DB::table('trace_events as e')->join('trace_stations as s', 's.code', '=', 'e.station_code')
-            ->where('e.part_date', $date)
-            ->selectRaw("e.serial, MAX(e.dc_code) AS dc_code, COUNT(*) AS n_events,
+            ->when($date, fn ($w) => $w->where('e.part_date', $date))
+            ->when($pq['serials'] && $pq['single'] === null, fn ($w) => $w->whereIn('e.serial', $pq['serials']))
+            ->selectRaw("e.part_date, e.serial, MAX(e.dc_code) AS dc_code, COUNT(*) AS n_events,
                 MIN(CASE WHEN e.clock_ok = 1 THEN e.scanned_at END) AS first_at,
                 MAX(CASE WHEN e.clock_ok = 1 THEN e.scanned_at END) AS last_at,
                 SUBSTRING_INDEX(GROUP_CONCAT(e.shift ORDER BY e.clock_ok DESC, e.scanned_at), ',', 1) + 0 AS shift,
                 MAX(s.pos_order) AS last_pos,
                 COUNT(*) - COUNT(DISTINCT e.station_code) AS repeats,
+                SUM(e.judgement = 'NG') AS ng,
                 GROUP_CONCAT(DISTINCT e.station_code) AS codes")
-            ->groupBy('e.serial');
+            ->groupBy('e.part_date', 'e.serial');
         $q = DB::query()->fromSub($ident, 'x');
         if (! empty($f['shift'])) {
             $q->where('shift', (int) $f['shift']);
         }
-        if (! empty($f['q'])) {
-            $s = self::normSerial($f['q']);
-            $q->where(fn ($w) => $w->where('serial', $s)->orWhere('dc_code', (int) $f['q']));
+        if ($pq['single'] !== null) {
+            $s = $pq['serials'][0] ?? '';
+            $q->where(fn ($w) => $w->where('serial', $s)->orWhere('dc_code', (int) $pq['single']));
+        } elseif ($pq['dc'] !== null) {
+            $q->where('dc_code', $pq['dc']);
         }
         $status = $f['status'] ?? '';
         if ($status === 'repeat') {
             $q->where('repeats', '>', 0);
+        } elseif ($status === 'ng') {
+            $q->where('ng', '>', 0);
         } elseif (str_starts_with($status, 'stop:')) {
             $q->where('last_pos', (int) ($posOrder[substr($status, 5)] ?? 0));
         }
         if (! empty($f['code'])) {
-            $code = (int) $f['code'];
-            $q->whereRaw(($f['code_mode'] ?? 'ada') === 'tidak' ? 'NOT FIND_IN_SET(?, codes)' : 'FIND_IN_SET(?, codes)', [$code]);
+            $q->whereRaw(($f['code_mode'] ?? 'ada') === 'tidak' ? 'NOT FIND_IN_SET(?, codes)' : 'FIND_IN_SET(?, codes)', [(int) $f['code']]);
         }
-
-        // ringkasan untuk filter aktif (sebelum paginasi)
-        $sum = (clone $q)->selectRaw('COUNT(*) AS n, SUM(shift = 1) AS s1, SUM(shift = 2) AS s2, SUM(repeats > 0) AS rep,
-            MIN(first_at) AS dfrom, MAX(last_at) AS dto')->first();
-        $stops = (clone $q)->selectRaw('last_pos, COUNT(*) AS n')->groupBy('last_pos')->pluck('n', 'last_pos');
-
         $sort = $f['sort'] ?? 'first';
         if ($sort === 'serial') {
-            $q->orderBy('serial');
+            $q->orderBy('serial')->orderBy('part_date');
         } elseif ($sort === 'first_desc') {
             $q->orderByDesc('first_at');
         } else {
             $q->orderBy('first_at')->orderBy('serial');
         }
+
+        return [$q, $date, $pq];
+    }
+
+    /** Tabel tracking per tanggal QR (format Log Tracking Sheet1) + warna screening per kotak. */
+    public function table(array $f): array
+    {
+        [$q, $date, $pq] = $this->identQuery($f);
+        $perPage = min(200, max(10, (int) ($f['per_page'] ?? 25)));
+        $page = max(1, (int) ($f['page'] ?? 1));
+
+        // ringkasan untuk filter aktif (sebelum paginasi)
+        $base = (clone $q)->reorder();
+        $sum = (clone $base)->selectRaw('COUNT(*) AS n, SUM(shift = 1) AS s1, SUM(shift = 2) AS s2, SUM(repeats > 0) AS rep, SUM(ng > 0) AS ng,
+            MIN(first_at) AS dfrom, MAX(last_at) AS dto, COUNT(DISTINCT part_date) AS dates')->first();
+        $stops = (clone $base)->selectRaw('last_pos, COUNT(*) AS n')->groupBy('last_pos')->pluck('n', 'last_pos');
         $total = (int) ($sum->n ?? 0);
         $ids = $q->offset(($page - 1) * $perPage)->limit($perPage)->get();
-
-        $events = $ids->isEmpty() ? collect() : DB::table('trace_events')->where('part_date', $date)
-            ->whereIn('serial', $ids->pluck('serial'))->orderByDesc('clock_ok')->orderBy('scanned_at')
-            ->get(['serial', 'station_code', 'scanned_at', 'clock_ok']);
-        $byS = $events->groupBy('serial');
-        $rows = $ids->map(function ($r) use ($byS) {
-            $cells = [];
-            foreach ($byS->get($r->serial, collect()) as $e) {
-                $cells[$e->station_code][] = $e->clock_ok ? substr($e->scanned_at, 11, 8) : substr($e->scanned_at, 0, 19).'*';
-            }
-
-            return ['serial' => $r->serial, 'dc_code' => $r->dc_code, 'shift' => $r->shift, 'first_at' => $r->first_at,
-                'last_at' => $r->last_at, 'last_pos' => (int) $r->last_pos, 'repeats' => (int) $r->repeats, 'cells' => $cells];
-        })->all();
+        $rows = array_map(fn ($r) => array_diff_key($r, ['analysis' => 1]), $this->tableRows($ids));
 
         $byPos = [];
         foreach ($this->positions() as $p) {
             $byPos[] = ['key' => $p['key'], 'name' => $p['name'], 'stopped' => (int) ($stops[$p['order']] ?? 0)];
         }
+        $notFound = [];
+        if ($pq['serials'] && $pq['single'] === null) {
+            $found = (clone $base)->select('serial')->distinct()->pluck('serial')->all();
+            $notFound = array_values(array_diff($pq['serials'], $found));
+        }
 
         return [
-            'date' => $date, 'page' => $page, 'per_page' => $perPage, 'total' => $total,
+            'date' => $date, 'all_dates' => $date === null, 'page' => $page, 'per_page' => $perPage, 'total' => $total,
             'last_page' => max(1, (int) ceil($total / $perPage)),
             'summary' => ['serials' => $total, 'shift1' => (int) ($sum->s1 ?? 0), 'shift2' => (int) ($sum->s2 ?? 0),
-                'repeats' => (int) ($sum->rep ?? 0), 'from' => $sum->dfrom ?? null, 'to' => $sum->dto ?? null, 'stopped' => $byPos],
+                'repeats' => (int) ($sum->rep ?? 0), 'ng' => (int) ($sum->ng ?? 0), 'dates' => (int) ($sum->dates ?? 0),
+                'from' => $sum->dfrom ?? null, 'to' => $sum->dto ?? null, 'stopped' => $byPos],
+            'requested' => $pq['single'] === null ? $pq['serials'] : [], 'not_found' => $notFound,
             'rows' => $rows,
         ];
+    }
+
+    /** Semua baris (tanpa paginasi) untuk export Excel. */
+    public function tableAll(array $f, int $max = 6000): array
+    {
+        [$q, $date] = $this->identQuery($f);
+
+        return ['date' => $date, 'rows' => $this->tableRows($q->limit($max)->get())];
+    }
+
+    /** Baris tabel: jam per kode + hasil analisa (warna kotak, kesimpulan). */
+    private function tableRows(Collection $ids): array
+    {
+        if ($ids->isEmpty()) {
+            return [];
+        }
+        $analysis = $this->analyzeMany($ids->map(fn ($r) => ['date' => $r->part_date, 'serial' => $r->serial])->all());
+
+        return $ids->map(function ($r) use ($analysis) {
+            $a = $analysis["{$r->part_date}|{$r->serial}"] ?? null;
+            $cells = [];
+            $quality = [];
+            foreach ($a['codes'] ?? [] as $code => $c) {
+                foreach ($c['events'] as $e) {
+                    $cells[$code][] = $e['clock_ok'] ? $e['time'] : $e['at'].'*';
+                }
+                if ($c['n']) {
+                    $quality[$code] = ['q' => $c['quality'], 'n' => $c['n'], 'ng' => $c['ng'], 'explain' => $c['explain'],
+                        'values' => array_values(array_map(fn ($e) => ['time' => $e['time'], 'value' => $e['value'], 'upper' => $e['upper'], 'lower' => $e['lower'], 'j' => $e['judgement']],
+                            array_filter($c['events'], fn ($e) => $e['value'] !== null)))];
+                }
+            }
+
+            return ['date' => $r->part_date, 'serial' => $r->serial, 'dc_code' => $r->dc_code, 'shift' => $r->shift, 'first_at' => $r->first_at,
+                'last_at' => $r->last_at, 'last_pos' => (int) $r->last_pos, 'repeats' => (int) $r->repeats, 'ng' => (int) $r->ng,
+                'cells' => $cells, 'quality' => $quality, 'overall' => $a['overall']['quality'] ?? 'none',
+                'verdict' => $a['overall']['verdict'] ?? null, 'resume' => $a['overall']['text'] ?? null,
+                'analysis' => $a];
+        })->all();
     }
 }

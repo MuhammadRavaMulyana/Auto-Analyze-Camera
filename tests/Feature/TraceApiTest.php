@@ -130,12 +130,89 @@ class TraceApiTest extends TestCase
         $this->delete("/api/trace/batches/{$batch}", [], ['Accept' => 'application/json'])->assertNotFound();
     }
 
+    /** Buat batch + 1 file per kode, lalu event: [kode, serial, jam, nilai?, judgement?] (tanggal QR 2026-11-30). */
+    private function seedEvents(array $rows): void
+    {
+        $batch = DB::table('trace_batches')->insertGetId(['label' => 'uji', 'status' => 'done', 'created_at' => now(), 'updated_at' => now()]);
+        $files = [];
+        foreach ($rows as [$code, $serial, $time, $val, $j]) {
+            $files[$code] ??= DB::table('trace_files')->insertGetId([
+                'batch_id' => $batch, 'original_name' => "f{$code}.csv", 'station_code' => $code, 'pos_key' => DB::table('trace_stations')->where('code', $code)->value('pos_key'),
+                'log_no' => $code % 10, 'status' => 'ok', 'file_hash' => str_repeat('c', 64), 'stored_path' => "x/{$code}.csv",
+                'part_date_from' => '2026-11-30', 'part_date_to' => '2026-11-30', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('trace_events')->insert([
+                'file_id' => $files[$code], 'station_code' => $code, 'part_date' => '2026-11-30', 'serial' => $serial, 'dc_code' => 401,
+                'scanned_at' => "2026-12-01 {$time}", 'clock_ok' => true, 'shift' => 2, 'prod_date' => '2026-11-30',
+                'measure_value' => $val, 'measure_label' => $val !== null ? 'Berat W1' : null,
+                'limit_upper' => $val !== null ? 15000 : null, 'limit_lower' => $val !== null ? 5000 : null, 'judgement' => $j,
+            ]);
+        }
+    }
+
+    public function test_screening_colors_cycles_and_gaps_between_positions(): void
+    {
+        $this->seedEvents([
+            // 2115: NG 65533 lalu diulang sampai OK -> KUNING; log2 ditulis 1 dtk sesudah log3 tetap 1 cycle
+            [10, '2115', '00:49:52', null, null], [13, '2115', '00:49:57', 65533, 'NG'], [12, '2115', '00:49:58', null, null],
+            [10, '2115', '00:50:33', null, null], [13, '2115', '00:50:36', 8744, 'OK'], [12, '2115', '00:50:37', null, null],
+            [20, '2115', '01:05:32', null, null],
+            // 2200: 1x NG tidak diulang -> MERAH (NG lolos)
+            [13, '2200', '02:00:00', 15200, 'NG'], [20, '2200', '02:10:00', null, null],
+            // 2300: 1x OK -> HIJAU
+            [13, '2300', '03:00:00', 9000, 'OK'],
+        ]);
+
+        $t = $this->getJson('/api/trace/serial?date=2026-11-30&serial=2115')->assertOk()->json();
+        $c13 = collect($t['codes'])->firstWhere('code', 13);
+        $this->assertSame('yellow', $c13['quality']);
+        $this->assertSame(1, $c13['ng']);
+        $this->assertSame(39, $c13['total_gap']);
+        $this->assertStringContainsString('65533', $c13['explain']);
+        $w1 = $t['analysis']['positions']['W1'];
+        $this->assertCount(2, $w1['cycles'], 'log2 sesudah log3 tidak boleh dihitung cycle baru');
+        $this->assertSame(35, $w1['cycles'][1]['gap_from_prev']); // 00:49:58 -> 00:50:33
+        $step = $t['analysis']['between']['steps'][0];
+        $this->assertSame(['W1', 'W2', 895], [$step['from'], $step['to'], $step['gap']]); // 00:50:37 -> 01:05:32
+        $this->assertSame('yellow', $t['analysis']['overall']['quality']);
+        $this->assertContains('NGULANG', array_column($t['alerts'], 'type'));
+        // status mesin yang sudah diketahui: Empty Weight belum aktif, W2 log1 diperbaiki
+        $this->assertSame('belum_aktif', collect($t['codes'])->firstWhere('code', 50)['state']);
+        $this->assertSame('perbaikan', collect($t['codes'])->firstWhere('code', 21)['state']);
+
+        $red = $this->getJson('/api/trace/serial?date=2026-11-30&serial=2200')->assertOk()->json();
+        $this->assertSame('red', collect($red['codes'])->firstWhere('code', 13)['quality']);
+        $this->assertContains('NGLOLOS', array_column($red['alerts'], 'type'));
+        $this->assertSame('green', collect($this->getJson('/api/trace/serial?date=2026-11-30&serial=2300')->json('codes'))->firstWhere('code', 13)['quality']);
+    }
+
+    public function test_checksheet_is_saved_and_resumed_per_serial(): void
+    {
+        $this->seedEvents([[13, '2174', '01:06:51', 8724, 'OK'], [20, '2174', '01:21:47', null, null]]);
+        $id = $this->postJson('/api/trace/checksheets', ['sheet_date' => '2026-12-01', 'shift' => '2', 'items' => [
+            ['pos_key' => 'W1', 'serial' => '2174', 'qty' => 1, 'masalah' => 'NG weight +'],
+            ['pos_key' => 'LAIN', 'pos_text' => 'Camera thrust bearing', 'serial' => '9999', 'masalah' => 'missjudge'],
+            ['pos_key' => '', 'serial' => '', 'masalah' => ''], // baris kosong dilewati
+        ]])->assertOk()->assertJsonCount(2, 'items')->json('checksheet.id');
+        $this->postJson('/api/trace/checksheets', ['sheet_date' => '2026-12-01', 'items' => [['serial' => '21x4']]])->assertStatus(422);
+
+        $res = $this->post("/api/trace/checksheets/{$id}/resume");
+        $lines = array_map(fn ($l) => json_decode($l, true), array_filter(explode("\n", $res->streamedContent())));
+        $this->assertSame(['type' => 'result', 'ok' => true], array_intersect_key(end($lines), ['type' => 1, 'ok' => 1]));
+        $items = DB::table('trace_checksheet_items')->where('checksheet_id', $id)->orderBy('no')->get();
+        $this->assertSame(['green', 'not_found'], $items->pluck('resume_state')->all());
+        $this->assertSame('2026-11-30', $items[0]->trace_date); // shift malam 01-12 = produksi 30-11 shift 2
+        $this->assertStringContainsString('PERHATIAN: checksheet menulis "NG weight +"', $items[0]->resume_text);
+        $this->getJson("/api/trace/checksheets/{$id}")->assertOk()->assertJsonPath('checksheet.status', 'resumed');
+    }
+
     public function test_upload_page_has_tracing_sections(): void
     {
         $this->get('/upload')->assertOk()
             ->assertSee('Upload Log Mesin')
             ->assertSee('Tracing Serial Number')
             ->assertSee('Data Logging (Tracking)')
+            ->assertSee('Checksheet Masalah + Resume Sistem')
             ->assertSee('Riwayat Upload');
     }
 }

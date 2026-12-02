@@ -157,6 +157,14 @@ def cmd_trace_assign(args) -> int:
         conn.close()
 
 
+def cmd_xlsx_render(args) -> int:
+    from cam_analyzer import emit, xlsx_spec
+
+    info = xlsx_spec.render_file(Path(args.spec), Path(args.out))
+    emit.result({"ok": True, **info})
+    return 0
+
+
 def cmd_trace_export(args) -> int:
     from cam_analyzer import emit, trace
     from cam_analyzer.db import connect
@@ -222,10 +230,14 @@ def main(argv=None) -> int:
     tx.add_argument("--shift", type=int, choices=[1, 2])
     tx.add_argument("--out", required=True)
 
+    xr = sub.add_parser("xlsx-render", help="render Excel dari spec JSON (dipakai Laravel untuk export tracking/checksheet)")
+    xr.add_argument("--spec", required=True)
+    xr.add_argument("--out", required=True)
+
     args = p.parse_args(argv)
     handlers = {"check": cmd_check, "ingest": cmd_ingest, "analyze": cmd_analyze, "export": cmd_export,
                 "watch": cmd_watch, "trace-batch": cmd_trace_batch, "trace-assign": cmd_trace_assign,
-                "trace-export": cmd_trace_export}
+                "trace-export": cmd_trace_export, "xlsx-render": cmd_xlsx_render}
     try:
         return handlers[args.cmd](args)
     except Exception as exc:  # noqa: BLE001

@@ -132,6 +132,26 @@ class TraceTest(unittest.TestCase):
             self.assertEqual(ps.events, [])
             self.assertIsNotNone(ps.scan_from)
 
+    # ------------------------------------------------------------------ screening OK/NG
+    def test_screening_weight1_upper_lower(self):
+        ps = trace.parse_rows(self.table("weight1"))
+        ev = ps.events[0]
+        ev["measure_value"] = 65533  # kasus serial 2115: nilai NG tercatat di log Completed
+        ng = trace.apply_screening(13, [ev])
+        self.assertEqual(ng, 1)
+        self.assertEqual((ev["limit_lower"], ev["limit_upper"], ev["judgement"]), (5000.0, 15000.0, "NG"))
+        ev2 = trace.parse_rows(self.table("weight1")).events[0]
+        self.assertEqual(trace.apply_screening(13, [ev2]), 0)
+        self.assertEqual(ev2["judgement"], "OK")
+
+    def test_screening_weight2_columns_and_codes_without_rule(self):
+        ev = {"measure_value": None, "extra": '{"DM20814": "8744", "EM00102": "7448", "DM05012": "7478", "DM05013": "7398"}'}
+        trace.apply_screening(22, [ev])
+        self.assertEqual((ev["measure_value"], ev["judgement"], ev["measure_label"]), (7448.0, "OK", "Berat W2"))
+        other = {"measure_value": 1270.0, "extra": '{"EM00500": "0"}'}
+        trace.apply_screening(43, [other])  # torsi PRV belum punya batas -> tidak dinilai
+        self.assertIsNone(other["judgement"])
+
     # ------------------------------------------------------------------ file standar
     def test_write_standard_appends_kode_column(self):
         src = self.dir / "log004_Request_261124.csv"
