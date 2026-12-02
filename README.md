@@ -78,6 +78,10 @@ php artisan serve
 
 Buka http://127.0.0.1:8000.
 
+**Cara cepat (sesudah instalasi):** klik 2x **`Buka Website.bat`** di folder project. File ini menyalakan MySQL &
+Apache XAMPP (bila belum), server web di port 8080, lalu membuka http://127.0.0.1:8080 di Microsoft Edge. Jendela
+kecil *WEB Camera Auto Analysis* di taskbar adalah server web — jangan ditutup selama web dipakai.
+
 **Data contoh** (selama file asli VS Creator belum tersedia — Fase 0): `analyzer\.venv\Scripts\python analyzer\sample_data.py`
 membuat CSV per tanggal di folder `samples/` (21–26 Nov 2026) dengan skenario uji: tetesan oli (R1), jig 7
 bergeser (R5), lighting turun saat malam (R2/R3/R4/R6), OK* naik (R7), SET 2–4 naik (R8), Total Status
