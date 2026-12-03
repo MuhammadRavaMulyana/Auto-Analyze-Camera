@@ -1,12 +1,14 @@
 {{-- Analisa Kamera: grafik per tool (PROG NO 38). Data: public/data/prog38.csv atau public/data/prog38.json --}}
-<section class="akt" id="aktRoot" data-csv="{{ asset('data/prog38.csv') }}" data-json="{{ asset('data/prog38.json') }}">
+<section class="akt" id="aktRoot" data-csv="{{ asset('data/prog38.csv') }}" data-json="{{ asset('data/prog38.json') }}" data-base="{{ asset('data') }}">
 @verbatim
     <div class="akt-head">
         <div>
             <h2 class="akt-title">Grafik per Tool</h2>
             <p class="akt-sub" id="aktInfo" hidden>Memuat data…</p>
         </div>
-        <div class="akt-filter" role="group" aria-label="Filter jumlah grafik">
+        <div class="akt-filter" id="aktProg" role="group" aria-label="Pilih PROG NO"></div>
+        <div class="akt-filter" id="aktDates" role="group" aria-label="Pilih tanggal data"></div>
+        <div class="akt-filter" id="aktCount" role="group" aria-label="Filter jumlah grafik">
             <button type="button" class="akt-chip is-on" data-f="all">Semua</button>
             <button type="button" class="akt-chip" data-f="3">3 grafik</button>
             <button type="button" class="akt-chip" data-f="2">2 grafik</button>
@@ -18,13 +20,15 @@
     <div id="aktTip" class="akt-tip" hidden></div>
     <div id="aktBack" class="akt-back" hidden></div>
     <div id="aktPanel" class="akt-panel" role="dialog" aria-modal="true" aria-labelledby="aktPTitle" hidden></div>
+    <div id="aktNgBack" class="akt-back" hidden></div>
+    <div id="aktNg" class="akt-ng" role="dialog" aria-modal="true" aria-labelledby="aktNgTitle" hidden></div>
 </section>
 
 <style>
 /* Bar filter halaman Visualisasi Data tidak ikut turun saat di-scroll */
 .filterbar{position:static !important;top:auto !important}
 .akt{--akt-navy:#e6edf3;--akt-ink:#e6edf3;--akt-mute:#8b98a5;--akt-line:#26313d;
-     --akt-card:var(--card,#131a22);--akt-bg:var(--card-2,#0e141b);--akt-page:#0a0f14;--akt-blue:#4da3ff;--akt-red:#ff6b6b;--akt-accent:#38bdf8;
+     --akt-card:var(--card,#131a22);--akt-bg:var(--card-2,#0e141b);--akt-page:#0a0f14;--akt-blue:#4da3ff;--akt-red:#ff6b6b;--akt-spike:#22c55e;--akt-accent:#38bdf8;
      --akt-b1:#64748b;--akt-b2:#3b82f6;--akt-b3:#22b8cf;
      font-family:inherit;color:var(--akt-ink);margin:0 0 24px;background:var(--akt-page);
      border-radius:14px;padding:20px}
@@ -41,7 +45,7 @@
 .akt-legend i{display:inline-block}
 .akt-lg-line{width:18px;height:2px;background:var(--akt-blue)}
 .akt-lg-avg{width:18px;border-top:2px dashed var(--akt-mute)}
-.akt-lg-red{width:8px;height:8px;border-radius:50%;background:var(--akt-red)}
+.akt-lg-red{width:8px;height:8px;border-radius:50%;background:var(--akt-spike)}
 /* ===== Kartu tool: jarak lebih lebar + pembatas jelas antar tool ===== */
 .akt-list{display:flex;flex-direction:column;gap:34px;margin-top:16px}
 .akt-tool{background:var(--akt-card);border:1px solid var(--akt-line);border-radius:12px;padding:0 16px 14px;
@@ -58,7 +62,7 @@
 .akt-tool[data-n="2"] .akt-badge{background:var(--akt-b2)}
 .akt-tool[data-n="3"] .akt-badge{background:var(--akt-b3)}
 .akt-codes{font-size:15px;font-weight:600;color:#d3dde7;font-family:ui-monospace,Consolas,monospace;letter-spacing:.3px}
-.akt-red-count{margin-left:auto;font-size:14px;font-weight:700;color:var(--akt-red)}
+.akt-red-count{margin-left:auto;font-size:14px;font-weight:700;color:var(--akt-spike)}
 .akt-red-count.is-zero{color:var(--akt-mute);font-weight:400}
 .akt-row{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .akt-chart{border:1px solid var(--akt-line);border-radius:8px;padding:8px 10px 4px;background:var(--akt-bg);min-width:0}
@@ -66,7 +70,7 @@
 .akt-chart-title{font-weight:700}
 .akt-chart-code{color:#b6c2ce;font-family:ui-monospace,Consolas,monospace}
 .akt-chart-stat{font-size:12px;color:var(--akt-mute);margin-bottom:2px}
-.akt-chart-stat b{color:var(--akt-red)}
+.akt-chart-stat b{color:var(--akt-spike)}
 .akt-svg{display:block;width:100%;height:170px;overflow:visible}
 .akt-svg text{font-size:10px;fill:var(--akt-mute);font-family:inherit}
 .akt-tip{position:fixed;z-index:9999;pointer-events:none;background:#1f2a36;color:#e6edf3;border:1px solid #33414f;font-size:12px;
@@ -74,7 +78,7 @@
 .akt-empty{padding:24px;text-align:center;color:var(--akt-mute);background:var(--akt-card);border:1px dashed var(--akt-line);border-radius:12px}
 .akt-dot{cursor:pointer}
 .akt-dot:hover{stroke:#fff;stroke-width:2}
-/* ===== Panel titik merah ===== */
+/* ===== Panel titik hijau ===== */
 .akt-back{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9990}
 .akt-panel{position:fixed;left:0;right:0;bottom:var(--marquee-h,0px);max-height:78vh;overflow:auto;z-index:9991;
            background:#111820;color:#e6edf3;border-top:2px solid var(--akt-accent);border-radius:16px 16px 0 0;
@@ -87,7 +91,7 @@
              color:#e6edf3;font-size:20px;cursor:pointer;flex:none}
 .akt-p-main{background:#2a2228;border-radius:10px;padding:16px 18px;margin-bottom:12px}
 .akt-p-big{font-size:21px;font-weight:800;display:flex;align-items:center;gap:10px}
-.akt-p-big::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--akt-red);flex:none}
+.akt-p-big::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--akt-spike);flex:none}
 .akt-p-why{margin-top:8px;font-size:15px}
 .akt-down{color:var(--akt-red);font-weight:700}
 .akt-up{color:#fbbf24;font-weight:700}
@@ -108,8 +112,44 @@
 .akt-p-table .is-ok{color:#4ade80}
 .akt-p-note{margin-top:12px;background:#18222c;border-radius:10px;padding:12px 14px;font-size:14px}
 .akt-p-wrap{overflow-x:auto}
+/* ===== Popup NG (klik kartu NG di ringkasan) ===== */
+#aktNgBack{z-index:9992}
+.akt-ng{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1040px,94vw);max-height:88vh;overflow:auto;z-index:9993;
+        background:#111820;color:#e6edf3;border:1px solid var(--akt-red);border-radius:16px;padding:20px 20px 22px;
+        box-shadow:0 20px 60px rgba(0,0,0,.6);font-family:inherit}
+.akt-ng[hidden]{display:none}
+.akt-ng-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.akt-ng-bar .sp{flex:1}
+.akt-ng-btn{border:1px solid var(--akt-accent);background:#0e1a24;color:#e6edf3;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;font-family:inherit}
+.akt-ng-table td{vertical-align:top}
+.akt-ng-table .why{font-size:13px;color:#d3dde7;min-width:220px}
+.akt-ng-others{display:flex;flex-wrap:wrap;gap:4px;max-width:260px}
+.akt-ng-others span{font-size:11px;background:#2a2228;color:#feb2b2;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.akt-ng-act{display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.akt-ng-act button{border:1px solid #2c3845;background:#0e141b;color:#e6edf3;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.akt-ng-act button:hover{border-color:var(--akt-accent)}
+.akt-flash{outline:2px solid var(--akt-red);outline-offset:2px}
+.akt-pulse circle:last-child{stroke:#fff;stroke-width:2.5;animation:aktpulse .8s ease-in-out 4}
+@keyframes aktpulse{50%{r:9px}}
+.akt-hr{display:flex;align-items:flex-end;gap:6px;height:128px;margin:6px 0 8px;overflow-x:auto}
+.akt-hr-c{flex:1;min-width:24px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;border-radius:6px;padding:2px 0}
+.akt-hr-c:hover,.akt-hr-c.is-on{background:#1a2430}
+.akt-hr-c.is-on{outline:1px solid var(--akt-red)}
+.akt-hr-bar{width:100%;max-width:40px;border-radius:4px 4px 0 0;background:#8a4a4a}
+.akt-hr-bar.hot{background:var(--akt-red)}
+.akt-hr-n{font-size:11px;font-weight:700;margin-bottom:2px;min-height:14px}
+.akt-hr-h{font-size:10px;color:#8b98a5;margin-top:4px}
+[data-ng]{cursor:pointer}
 @media (max-width:900px){.akt-row{grid-template-columns:minmax(0,1fr)}.akt{padding:14px}}
 @media (max-width:600px){.akt-p-table .hide-sm{display:none}}
+/* ===== Dropdown tanggal: latar hitam, teks putih ===== */
+#aktDates select.akt-date-select{
+    background-color:#000 !important;color:#fff !important;border:1px solid #38bdf8 !important;
+    color-scheme:dark;appearance:none;-webkit-appearance:none;
+    padding:10px 36px 10px 16px;border-radius:8px;min-width:200px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") !important;
+    background-repeat:no-repeat !important;background-position:right 12px center !important}
+#aktDates select.akt-date-select option{background-color:#000;color:#fff}
 </style>
 
 <script>
@@ -121,36 +161,48 @@
     function duo(name, a, b) { return {name:name, charts:[{code:a, kind:'val', label:'Data 1'}, {code:b, kind:'val', label:'Data 2'}]}; }
     function one(name, a) { return {name:name, charts:[{code:a, kind:'val', label:name}]}; }
 
-    var TOOLS = [
-        {name:'Edge Position', charts:[{code:'W0016', kind:'pos', label:'Position X'}, {code:'W0018', kind:'pos', label:'Position Y'}]},
-        tri('Rear Edge 1',   'W001A','W001C','W001E'),
-        tri('Front Edge 1',  'W0020','W0022','W0024'),
-        tri('Rear Edge 2',   'W0026','W0028','W002A'),
-        tri('Front Edge 2',  'W002C','W002E','W0030'),
-        tri('Rear Edge 3',   'W0032','W0034','W0036'),
-        tri('Front Edge 3',  'W0038','W003A','W003C'),
-        tri('Jig Edge',      'W003E','W0040','W0042'),
-        tri('X-Axis Front 1','W0044','W0046','W0048'),
-        tri('X-Axis Front 2','W004A','W004C','W004E'),
-        tri('X-Axis Rear 1', 'W0050','W0052','W0054'),
-        tri('X-Axis Rear 2', 'W0056','W0058','W005A'),
-        tri('Y-Axis Width',  'W005C','W005E','W0060'),
-        one('Swash to Jig',  'W0062'),
-        one('Part 1',        'W0064'),
-        one('Part 2',        'W0066'),
-        duo('Front 1',       'W0068','W006A'),
-        duo('Front 2',       'W006C','W006E'),
-        duo('Front 3',       'W0070','W0072'),
-        duo('Front 4',       'W0074','W0076'),
-        duo('Rear 1',        'W0078','W007A'),
-        one('Race Front Pass 1','W007C'),
-        one('Race Front Pass 2','W007E'),
-        one('Race Front Fail 1','W0080'),
-        one('Race Front Fail 2','W0082'),
-        one('Race Rear Pass 1', 'W0084'),
-        one('Race Rear Pass 2', 'W0086'),
-        one('Race Rear Fail 1', 'W0088')
-    ];
+    // ===== Susunan register =====
+    // 'tri' = file lama (26 Nov): tiap tool posisi punya 3 register (Detection Point, X, Y).
+    // 'duo' = file 1 Des: tiap tool posisi hanya 2 register (X, Y), tanpa Detection Point, nilai ~10x lebih besar.
+    // Susunan dikenali otomatis dari isi data (lihat detectLayout).
+    var TOOLS = [];
+    var EDGE_ORDER = ['Edge Position','Rear Edge 1','Front Edge 1','Rear Edge 2','Front Edge 2','Rear Edge 3','Front Edge 3',
+                      'Jig Edge','X-Axis Front 1','X-Axis Front 2','X-Axis Rear 1','X-Axis Rear 2','Y-Axis Width'];
+    function toolsTri() {
+        var t = [{name:'Edge Position', charts:[{code:'W0016', kind:'pos', label:'Position X'}, {code:'W0018', kind:'pos', label:'Position Y'}]}];
+        EDGE_ORDER.slice(1).forEach(function (n, i) {
+            var a = 0x1A + 6 * i;
+            t.push(tri(n, hex(a), hex(a + 2), hex(a + 4)));
+        });
+        t.push(one('Swash to Jig','W0062'), one('Part 1','W0064'), one('Part 2','W0066'),
+               duo('Front 1','W0068','W006A'), duo('Front 2','W006C','W006E'), duo('Front 3','W0070','W0072'),
+               duo('Front 4','W0074','W0076'), duo('Rear 1','W0078','W007A'),
+               one('Race Front Pass 1','W007C'), one('Race Front Pass 2','W007E'), one('Race Front Fail 1','W0080'),
+               one('Race Front Fail 2','W0082'), one('Race Rear Pass 1','W0084'), one('Race Rear Pass 2','W0086'),
+               one('Race Rear Fail 1','W0088'));
+        return t;
+    }
+    function toolsDuo() {
+        var t = EDGE_ORDER.map(function (n, i) {
+            return {name:n, charts:[{code:hex(0x16 + 4 * i), kind:'pos', label:'Position X'}, {code:hex(0x18 + 4 * i), kind:'pos', label:'Position Y'}]};
+        });
+        // Swash/Part cocok dengan nilai file lama (x10).
+        t.push(one('Swash to Jig','W004A'), one('Part 1','W004C'), one('Part 2','W004E'));
+        // AI = integer 32-bit, tiap tool 3 slot: Score (0-100), flag Pass, flag Fail. Urutan Front 2/3 mengikuti susunan lama.
+        [['Front 1','W0050'],['Front 2','W0056'],['Front 3','W005C'],['Front 4','W0062'],['Rear 1','W0068']].forEach(function (a) {
+            var c = parseInt(a[1].slice(1), 16);
+            t.push({name:a[0], charts:[{code:a[1], kind:'val', label:'Score AI', pass:hex(c + 2), fail:hex(c + 4)}]});
+        });
+        // Race W007A-W0082 hanya terisi di baris saat REAR 1 = Fail (jalur race untuk AI Fail). Nama pasti belum dikonfirmasi.
+        ['W007A','W007C','W007E','W0080','W0082'].forEach(function (c) { t.push(one('Race ' + c + ' (saat Rear 1 Fail)', c)); });
+        return t;
+    }
+    function hex(v) { return 'W' + v.toString(16).toUpperCase().padStart(4, '0'); }
+    // Susunan lama punya kolom Detection Point yang isinya hanya 0/1 di W001A.
+    function detectLayout(data) {
+        var v = data.map(function (r) { return r.W001A; }).filter(function (x) { return x !== null && x !== undefined; });
+        return v.length && v.every(function (x) { return x === 0 || x === 1; }) ? 'tri' : 'duo';
+    }
     // ===== Hubungan datum (tool → tool yang menjadi acuannya) =====
     // Sesuaikan dengan flowchart kamera. Tool yang tidak ada di sini = belum punya hubungan datum.
     // Diambil dari matriks datum di halaman lama.
@@ -170,7 +222,7 @@
     };
     var DARK_PAGE = false;   // true = latar seluruh halaman ikut gelap; false = hanya bagian grafik
     if (DARK_PAGE) { document.body.style.background = '#0a0f14'; }
-    var PROG = '38';
+    var PROG = '38';   // diganti otomatis sesuai tanggal yang dipilih (lihat show)
     var ROOT_EL = document.getElementById('aktRoot');
     var CSV_URL = ROOT_EL.getAttribute('data-csv');
     var JSON_URL = ROOT_EL.getAttribute('data-json');
@@ -182,12 +234,15 @@
 
     // ===== Baca data =====
     function parseCSV(text) {
-        var lines = text.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim() !== ''; });
+        // Tahan format log kamera: nilai berkutip + spasi, dan baris pertama kosong ("").
+        var unq = function (s) { return s.trim().replace(/^"(.*)"$/, '$1').trim(); };
+        var lines = text.replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n')
+            .filter(function (l) { return l.replace(/["\s,;]/g, '') !== ''; });
         var sep = (lines[0].split(';').length > lines[0].split(',').length) ? ';' : ',';
-        var head = lines[0].split(sep).map(function (h) { return h.trim().replace(/^﻿/, ''); });
+        var head = lines[0].split(sep).map(unq);
         return lines.slice(1).map(function (l) {
             var c = l.split(sep), o = {};
-            head.forEach(function (h, i) { o[h] = (c[i] || '').trim(); });
+            head.forEach(function (h, i) { o[h] = unq(c[i] || ''); });
             return o;
         });
     }
@@ -195,16 +250,21 @@
         if (v === undefined || v === null || v === '') return null;
         if (typeof v === 'number') return v;
         var n = parseFloat(String(v));
-        return isNaN(n) ? null : n;
+        if (isNaN(n)) return null;
+        // Kolom AI diekspor sebagai bilangan bulat 32-bit yang terbaca sebagai float (mis. 1.401298E-43 = 100).
+        // Angka sebesar itu mustahil sebagai nilai ukur, jadi bit-nya dibaca ulang sebagai integer 32-bit.
+        if (n !== 0 && Math.abs(n) < 1e-30) n = f32AsInt(n);
+        return n;
     }
-    var SOURCE = '', KEYS_SEEN = [];
+    function f32AsInt(x) { var dv = new DataView(new ArrayBuffer(4)); dv.setFloat32(0, x); return dv.getInt32(0); }
+    var SOURCE = '', KEYS_SEEN = [], LAYOUT = '';
     function key(k) { return String(k).toLowerCase().replace(/[^a-z0-9]/g, ''); }
     function pick(r, names) {
         for (var k in r) { if (names.indexOf(key(k)) >= 0) return r[k]; }
         return undefined;
     }
     function isW(k) { return /^w[0-9a-f]{4}$/i.test(String(k).trim()); }
-    function normalize(rows) {
+    function normalize(rows, prog) {
         if (rows.length) KEYS_SEEN = Object.keys(rows[0]).slice(0, 12);
         var all = rows.map(function (r) {
             var t = pick(r, ['time','jam','waktu','t','label','timestamp','datetime']) || '';
@@ -214,7 +274,7 @@
             return o;
         }).filter(function (o) { return Object.keys(o).some(isW); });
         var withProg = all.filter(function (o) { return o._p !== undefined && o._p !== null && o._p !== ''; });
-        var p38 = all.filter(function (o) { return String(o._p).trim() === PROG || String(parseFloat(o._p)) === PROG; });
+        var p38 = all.filter(function (o) { return String(o._p).trim() === prog || String(parseFloat(o._p)) === prog; });
         // kalau data tidak punya kolom PROG NO, pakai semua baris
         return withProg.length ? p38 : all;
     }
@@ -271,28 +331,41 @@
         });
         return found;
     }
-    function load() {
-        return fetch(CSV_URL, {cache:'no-store'}).then(function (res) {
+    // Daftar tanggal data. Tambah baris baru di sini setiap ada CSV baru di public/data/.
+    var DATASETS = [
+        // prog = PROG NO yang dipakai (default '38'). date = tanggal cadangan (YYYY-MM-DD) hanya untuk data yang barisnya tidak punya kolom DATE.
+        {label:'26 Nov 2026',      csv:'prog38.csv',                       json:'prog38.json', prog:'38', date:'2026-11-26'},
+        {label:'1 Des 2026 (38)',  csv:'log013_CTB261201023103_32bit.csv', prog:'38'},
+        {label:'1 Des 2026 (44)',  csv:'log014_CTB261201061436.csv',       prog:'44'},
+        {label:'2 Des 2026 (38)',  csv:'2desember.csv',                    prog:'38'},
+        {label:'3 Des 2026 (38)',  csv:'3desember38.csv',                  prog:'38'},
+        {label:'3 Des 2026 (44)',  csv:'3desember44.csv',                  prog:'44'}
+    ];
+    var DEFAULT_DATASET = DATASETS.length - 1;   // 0 = tanggal pertama, DATASETS.length - 1 = terbaru
+    var BASE = ROOT_EL.getAttribute('data-base');
+    function load(ds) {
+        return fetch(BASE + '/' + ds.csv, {cache:'no-store'}).then(function (res) {
             if (!res.ok) throw new Error('csv');
             return res.text().then(function (t) {
                 if (/^\s*</.test(t)) throw new Error('csv');   // halaman 404 Laravel, bukan CSV
-                SOURCE = 'prog38.csv';
-                return normalize(parseCSV(t));
+                ds._src = ds.csv;
+                return normalize(parseCSV(t), ds.prog || '38');
             });
         }).catch(function () {
-            return fetch(JSON_URL, {cache:'no-store'}).then(function (res) {
-                if (!res.ok) throw new Error('File public/data/prog38.csv dan prog38.json tidak ditemukan.');
+            if (!ds.json) throw new Error('File public/data/' + ds.csv + ' tidak ditemukan.');
+            return fetch(BASE + '/' + ds.json, {cache:'no-store'}).then(function (res) {
+                if (!res.ok) throw new Error('File public/data/' + ds.csv + ' dan ' + ds.json + ' tidak ditemukan.');
                 return res.json().then(function (j) {
-                    SOURCE = 'prog38.json';
+                    ds._src = ds.json;
                     var rows = rowsFromJSON(j) || [];
                     if (!rows.length) KEYS_SEEN = Object.keys(j || {}).slice(0, 12);
-                    return normalize(rows);
+                    return normalize(rows, ds.prog || '38');
                 });
             });
         });
     }
 
-    // ===== Statistik & titik merah =====
+    // ===== Statistik & titik hijau =====
     function analyse(data, ch, detCode) {
         var raw = data.map(function (r) { return r[ch.code]; });
         var det = detCode ? data.map(function (r) { return r[detCode]; }) : null;
@@ -311,7 +384,7 @@
         if (!ok.length) return {vals:vals, red:red, why:{}, mean:null, sd:null};
         var mean = ok.reduce(function (a, b) { return a + b; }, 0) / ok.length;
         var sd = Math.sqrt(ok.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / ok.length);
-        // Titik merah = setiap kali grafik MELONJAK, ke bawah maupun ke atas (aturan simetris):
+        // Titik hijau = setiap kali grafik MELONJAK, ke bawah maupun ke atas (aturan simetris):
         //  TURUN: a) di bawah rata-rata − 2σ, atau
         //         b) turun tiba-tiba lebih dari 2σ dari titik sebelumnya dan sudah di bawah rata-rata − 1σ
         //  NAIK : a) di atas rata-rata + 2σ, atau
@@ -325,6 +398,10 @@
             else if (prev !== null && v - prev.v > 2 * sd && v > mean + sd) { red.push(i); why[i] = {type:'rise', from:prev.v, fromI:prev.i}; }
             prev = {v:v, i:i};
         });
+        if (ch.fail) {   // AI menilai Fail = NG, selalu ditandai
+            data.forEach(function (r, i) { if (r[ch.fail] === 1 && red.indexOf(i) < 0) { red.push(i); why[i] = {type:'aifail'}; } });
+            red.sort(function (a, b) { return a - b; });
+        }
         return {vals:vals, red:red, why:why, mean:mean, sd:sd, lo:mean - 2 * sd, hi:mean + 2 * sd};
     }
 
@@ -392,6 +469,10 @@
             });
         }
         el('path', {d:d, fill:'none', stroke:'#4da3ff', 'stroke-width':1.4, 'stroke-linejoin':'round'}, svg);
+        // penanda NG: garis merah putus-putus di jam part NG (dari ringkasan AI)
+        if (SUM && SUM.s && SUM.s.list) SUM.s.list.forEach(function (e) {
+            if (e.i < n) el('line', {x1:x(e.i), x2:x(e.i), y1:T, y2:H - B, stroke:'#ff6b6b', 'stroke-width':1, opacity:.45, 'stroke-dasharray':'2 2'}, svg);
+        });
         // hover
         var guide = el('line', {y1:T, y2:H - B, stroke:'#e6edf3', 'stroke-width':1, opacity:0}, svg);
         var hit = el('rect', {x:L, y:T, width:Math.max(0, W - L - R), height:H - T - B, fill:'transparent'}, svg);
@@ -405,7 +486,7 @@
             var txt = ch.kind === 'det' ? (v === 1 ? 'Detection Point 1 (terdeteksi)' : v === 0 ? 'Detection Point 0 (tidak terdeteksi)' : '–') : fmt(v);
             if (ch.kind !== 'det' && v === null) txt = 'tidak terdeteksi';
             tip.innerHTML = '<b>' + ch.label + '</b> · ' + ch.code + '<br>' + (data[i].t || '') + '<br>' +
-                (isRed ? '<span style="color:#feb2b2">● </span>' : '') + txt +
+                (isRed ? '<span style="color:#22c55e">● </span>' : '') + txt +
                 (st.mean !== null && v !== null ? '<br>Selisih dari rata-rata: ' + fmt(v - st.mean) : '');
             tip.hidden = false;
             var tx = e.clientX + 14, ty = e.clientY + 14;
@@ -413,11 +494,11 @@
             tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
         });
         hit.addEventListener('mouseleave', function () { tip.hidden = true; guide.setAttribute('opacity', 0); });
-        // titik merah (di atas area hover supaya bisa diklik)
+        // titik hijau (di atas area hover supaya bisa diklik)
         st.red.forEach(function (i) {
-            var g = el('g', {class:'akt-dot', tabindex:0, role:'button', 'aria-label':'Titik merah jam ' + data[i].t}, svg);
+            var g = el('g', {class:'akt-dot', tabindex:0, role:'button', 'aria-label':'Titik hijau jam ' + data[i].t}, svg);
             el('circle', {cx:x(i), cy:y(st.vals[i]), r:9, fill:'transparent'}, g);
-            el('circle', {cx:x(i), cy:y(st.vals[i]), r:3.6, fill:'#ff6b6b', stroke:'#111820', 'stroke-width':1}, g);
+            el('circle', {cx:x(i), cy:y(st.vals[i]), r:3.6, fill:'#22c55e', stroke:'#111820', 'stroke-width':1}, g);
             var open = function () { tip.hidden = true; openPanel(ch, i); };
             g.addEventListener('click', open);
             g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
@@ -436,7 +517,7 @@
     var rendered = [], DATA = [];
     function toolByName(n) { for (var i = 0; i < TOOLS.length; i++) if (TOOLS[i].name === n) return TOOLS[i]; return null; }
 
-    // ===== Panel titik merah =====
+    // ===== Panel titik hijau =====
     var panel = document.getElementById('aktPanel'), back = document.getElementById('aktBack');
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
     function closePanel() { panel.hidden = true; back.hidden = true; }
@@ -446,26 +527,28 @@
     function openPanel(ch, idx) {
         var st = ch.st, v = st.vals[idx], t = DATA[idx].t, h = '';
         h += '<div class="akt-p-head"><div><h3 class="akt-p-title" id="aktPTitle">' + esc(ch.tool.toUpperCase()) + ' · ' + ch.code + '</h3>' +
-             '<div class="akt-p-sub">' + esc(ch.label) + ' · ' + st.red.length + ' titik merah</div></div>' +
+             '<div class="akt-p-sub">' + esc(ch.label) + ' · ' + st.red.length + ' titik hijau</div></div>' +
              '<button type="button" class="akt-p-close" aria-label="Tutup">✕</button></div>';
         h += '<div class="akt-p-main">';
         if (ch.kind === 'det') {
             h += '<div class="akt-p-big">Jam ' + esc(jam(t)) + ' → Detection Point 0</div>' +
-                 '<div class="akt-p-why">Merah karena <b>turun dari 1 ke 0</b>: kamera tidak menemukan titik ' + esc(ch.tool) + ' di jam ini, jadi Position X dan Y kosong.</div>';
+                 '<div class="akt-p-why">Hijau karena <b>turun dari 1 ke 0</b>: kamera tidak menemukan titik ' + esc(ch.tool) + ' di jam ini, jadi Position X dan Y kosong.</div>';
         } else {
             var diff = v - st.mean, w = st.why[idx] || {type:diff > 0 ? 'high' : 'low'};
             var up = diff > 0;
             var reason;
             if (w.type === 'fall') {
-                reason = 'Merah karena <b>turun tiba-tiba</b>: titik sebelumnya (jam ' + esc(jam(DATA[w.fromI].t)) + ') nilainya ' + fmt(w.from) +
+                reason = 'Hijau karena <b>turun tiba-tiba</b>: titik sebelumnya (jam ' + esc(jam(DATA[w.fromI].t)) + ') nilainya ' + fmt(w.from) +
                   ', lalu jatuh ' + fmt(w.from - v) + ' ke ' + fmt(v) + '. Penurunan ini lebih dari 2σ (' + fmt(2 * st.sd) + ').';
             } else if (w.type === 'rise') {
-                reason = 'Merah karena <b>naik tiba-tiba</b>: titik sebelumnya (jam ' + esc(jam(DATA[w.fromI].t)) + ') nilainya ' + fmt(w.from) +
+                reason = 'Hijau karena <b>naik tiba-tiba</b>: titik sebelumnya (jam ' + esc(jam(DATA[w.fromI].t)) + ') nilainya ' + fmt(w.from) +
                   ', lalu melonjak ' + fmt(v - w.from) + ' ke ' + fmt(v) + '. Kenaikan ini lebih dari 2σ (' + fmt(2 * st.sd) + ').';
+            } else if (w.type === 'aifail') {
+                reason = 'Hijau karena <b>AI menilai Fail</b> (flag Fail = 1) dengan skor ' + fmt(v) + '. Ini hasil NG dari kamera, bukan sekadar menyimpang dari rata-rata.';
             } else if (w.type === 'high') {
-                reason = 'Merah karena <b>di atas batas atas</b> ' + fmt(st.hi) + ' (rata-rata + 2σ).';
+                reason = 'Hijau karena <b>di atas batas atas</b> ' + fmt(st.hi) + ' (rata-rata + 2σ).';
             } else {
-                reason = 'Merah karena <b>di bawah batas bawah</b> ' + fmt(st.lo) + ' (rata-rata − 2σ).';
+                reason = 'Hijau karena <b>di bawah batas bawah</b> ' + fmt(st.lo) + ' (rata-rata − 2σ).';
             }
             h += '<div class="akt-p-big">Jam ' + esc(jam(t)) + ' → nilai ' + fmt(v) + '</div>' +
                  '<div class="akt-p-why">Rata-ratanya ' + fmt(st.mean) + ', jadi ' + (up ? 'naik ' : 'turun ') + fmt(Math.abs(diff)) + '. ' +
@@ -557,9 +640,10 @@
                 box.className = 'akt-chart';
                 var stat = ch.kind === 'det'
                     ? 'Terdeteksi ' + st.vals.filter(function (v) { return v === 1; }).length + ' / ' + st.vals.length
-                    : 'Rata-rata ' + fmt(st.mean) + ' · σ ' + fmt(st.sd);
+                    : 'Rata-rata ' + fmt(st.mean) + ' · σ ' + fmt(st.sd) +
+                      (ch.pass ? ' · Pass ' + data.filter(function (r) { return r[ch.pass] === 1; }).length + ' · Fail ' + data.filter(function (r) { return r[ch.fail] === 1; }).length : '');
                 box.innerHTML = '<div class="akt-chart-head"><span class="akt-chart-title"></span><span class="akt-chart-code">' + ch.code + '</span></div>' +
-                    '<div class="akt-chart-stat">' + stat + (st.red.length ? ' · <b>' + st.red.length + ' titik merah</b>' : '') + '</div>';
+                    '<div class="akt-chart-stat">' + stat + (st.red.length ? ' · <b>' + st.red.length + ' titik hijau</b>' : '') + '</div>';
                 box.querySelector('.akt-chart-title').textContent = ch.label;
                 var svg = el('svg', {class:'akt-svg', preserveAspectRatio:'none'}, box);
                 row.appendChild(box);
@@ -567,34 +651,762 @@
                 rendered.push({svg:svg, st:st, ch:ch});
             });
             var rc = card.querySelector('.akt-red-count');
-            rc.textContent = totalRed ? totalRed + ' titik merah' : 'Tidak ada titik merah';
+            rc.textContent = totalRed ? totalRed + ' titik hijau' : 'Tidak ada titik hijau';
             if (!totalRed) rc.classList.add('is-zero');
             list.appendChild(card);
         });
-        info.textContent = 'PROG NO ' + PROG + ' · sumber ' + SOURCE + ' · ' + data.length + ' data (' + (data[0] ? data[0].t : '') + ' – ' +
+        info.textContent = 'PROG NO ' + PROG + ' · susunan ' + LAYOUT + ' · sumber ' + SOURCE + ' · ' + data.length + ' data (' + (data[0] ? data[0].t : '') + ' – ' +
             (data.length ? data[data.length - 1].t : '') + ') · ' + TOOLS.length + ' tool: ' +
             cnt[3] + ' × 3 grafik, ' + cnt[2] + ' × 2 grafik, ' + cnt[1] + ' × 1 grafik';
         redraw(data);
     }
     function redraw(data) { rendered.forEach(function (r) { if (r.svg.closest('.akt-tool').style.display !== 'none') draw(r.svg, data, r.st, r.ch); }); }
 
-    load().then(function (data) {
-        if (!data.length) throw new Error('Tidak ada data kode W yang terbaca dari ' + (SOURCE || 'file data') +
-            '. Kolom/kunci yang ditemukan: ' + (KEYS_SEEN.join(', ') || '(kosong)'));
-        build(data);
-        root.querySelectorAll('.akt-chip').forEach(function (b) {
-            b.addEventListener('click', function () {
-                root.querySelectorAll('.akt-chip').forEach(function (x) { x.classList.toggle('is-on', x === b); });
-                var f = b.dataset.f;
-                list.querySelectorAll('.akt-tool').forEach(function (c) { c.style.display = (f === 'all' || c.dataset.n === f) ? '' : 'none'; });
-                redraw(data);
+    var curFilter = 'all', curData = [];
+    function applyFilter() {
+        list.querySelectorAll('.akt-tool').forEach(function (c) { c.style.display = (curFilter === 'all' || c.dataset.n === curFilter) ? '' : 'none'; });
+        redraw(curData);
+    }
+
+    // ===== Ringkasan Periode dari CSV (OK / OK* / NG, komposisi SET, hasil sisi FRONT/REAR) =====
+    // Ringkasan bawaan diisi dari database, sedangkan data CSV W-register tidak masuk database.
+    // Karena itu ringkasan dihitung di sini dari CSV yang sama dengan grafik, dengan aturan routing/OK/OK*/NG dari Diagram Blok.
+    var AI_SLOT = {1:'W0050', 2:'W0056', 3:'W005C', 4:'W0062'};   // FRONT 1-4 (Score; Pass = +2; Fail = +4)
+    var REAR_AI = 'W0068';                                          // REAR 1
+    var RACE_COLS = ['W007A','W007C','W007E','W0080','W0082'];       // race, hanya terisi saat AI Fail
+    // Batas lebar race untuk menentukan Pass. Selama null, AI Fail dihitung NG (OK* butuh batas ini).
+    // Isi kalau sudah ada, contoh: {lo:28, hi:32}
+    var RACE_LIMIT = null;
+    var SUM = null;
+    function slot(code, off) { return hex(parseInt(code.slice(1), 16) + off); }
+    function raceVerdict(r) {      // AI Fail: OK* kalau semua lebar race Pass, selain itu NG
+        if (!RACE_LIMIT) return 'NG';
+        var v = RACE_COLS.map(function (c) { return r[c]; }).filter(function (x) { return x > 0; });
+        return v.length && v.every(function (x) { return x >= RACE_LIMIT.lo && x <= RACE_LIMIT.hi; }) ? 'OK*' : 'NG';
+    }
+    function summarize(data) {
+        var z = function () { return {OK:0, 'OK*':0, NG:0}; };
+        var o = {total:data.length, sets:{1:0, 2:0, 3:0, 4:0}, noSet:0, front:z(), rear:z(), ok:0, okstar:0, ng:0, ngFront:0, ngRear:0, list:[]};
+        data.forEach(function (r, idx) {
+            var set = 0;
+            for (var k = 1; k <= 4; k++) { if (r[AI_SLOT[k]] > 0) { set = k; break; } }
+            if (set) o.sets[set]++; else o.noSet++;
+            var f = null, rr = null;
+            if (set) {
+                var c = AI_SLOT[set];
+                if (r[slot(c, 2)] === 1) f = 'OK';
+                else if (r[slot(c, 4)] === 1) f = set === 1 ? raceVerdict(r) : 'NG';
+            }
+            if (r[slot(REAR_AI, 2)] === 1) rr = 'OK';
+            else if (r[slot(REAR_AI, 4)] === 1) rr = raceVerdict(r);
+            if (f) o.front[f]++;
+            if (rr) o.rear[rr]++;
+            if (f === 'NG') o.ngFront++;
+            if (rr === 'NG') o.ngRear++;
+            if (f === 'NG' || rr === 'NG') {
+                o.ng++;
+                // catat part NG untuk popup: sisi, tool yang gagal, skor AI, nilai race
+                var sides = [];
+                if (f === 'NG') sides.push({side:'FRONT', tool:'Front ' + set, score:r[AI_SLOT[set]]});
+                if (rr === 'NG') sides.push({side:'REAR', tool:'Rear 1', score:r[REAR_AI]});
+                o.list.push({i:idx, set:set, sides:sides,
+                    race:RACE_COLS.filter(function (c) { return r[c] > 0; }).map(function (c) { return c + '=' + fmt(r[c]); })});
+            }
+            else if (f === 'OK*' || rr === 'OK*') o.okstar++;
+            else if (f || rr) o.ok++;
+        });
+        return o;
+    }
+    var NUM = function (n) { return Number(n || 0).toLocaleString('id-ID'); };
+    function kpiHtml(k, v, sub, attr) { return '<div class="kpi csv-sum"' + (attr || '') + '><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + sub + '</div></div>'; }
+    function segHtml(items) {
+        return '<div class="segbar csv-sum">' + items.filter(function (i) { return i.v > 0; }).map(function (i) {
+            return '<span' + (i.dark ? ' class="dark-text"' : '') + (i.a || '') + ' style="flex:' + i.v + ' 1 0;background:' + i.c + '" title="' + i.l + ' · ' + NUM(i.v) + (i.a ? ' · klik untuk detail' : '') + '">' + i.l + '</span>';
+        }).join('') + '</div>';
+    }
+    function legHtml(items) {
+        return '<div class="legend">' + items.map(function (i) {
+            return '<span class="key"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + i.c + '"></i>' + i.l + '</span>';
+        }).join('') + '</div>';
+    }
+    var SETC = ['#3987e5', '#d95926', '#199e70', '#c98500'], GOOD = '#0ca30c', WARN = '#fab219', BAD = '#d03b3b';
+    function applySummary() {
+        if (!SUM) return;
+        var S = SUM.s, kp = document.getElementById('kpis'), sb = document.getElementById('set-bar'), sd = document.getElementById('side-bars');
+        if (!kp || !sb || !sd) return;
+        var red = rendered.reduce(function (a, r) { return a + r.st.red.length; }, 0);
+        var redTools = rendered.filter(function (r) { return r.st.red.length; }).length;
+        var set24 = S.sets[2] + S.sets[3] + S.sets[4], nSet = S.sets[1] + set24;
+        var yld = S.total ? ((S.ok + S.okstar) / S.total * 100).toFixed(2).replace('.', ',') + '%' : '–';
+        kp.innerHTML =
+            kpiHtml('Total part', NUM(S.total), SUM.range) +
+            kpiHtml('OK', NUM(S.ok), 'FRONT &amp; REAR OK') +
+            kpiHtml('OK*', NUM(S.okstar), RACE_LIMIT ? 'AI fail, race pass' : 'butuh batas race') +
+            kpiHtml('NG', NUM(S.ng), NUM(S.ngRear) + ' REAR AI fail · ' + NUM(S.ngFront) + ' FRONT AI fail' + (S.ng ? '<br><u>klik untuk lihat detail NG ▸</u>' : ''),
+                    S.ng ? ' data-ng="all" role="button" tabindex="0" title="Klik untuk lihat part NG dan penyebabnya"' : '') +
+            kpiHtml('NG Ratio', S.total ? (S.ng / S.total * 100).toFixed(2).replace('.', ',') + '%' : '–',
+                    NUM(S.ng) + ' NG / ' + NUM(S.total) + ' part<br>FRONT ' + (S.total ? (S.ngFront / S.total * 100).toFixed(2).replace('.', ',') : '0') +
+                    '% · REAR ' + (S.total ? (S.ngRear / S.total * 100).toFixed(2).replace('.', ',') : '0') + '%',
+                    S.ng ? ' data-ng="all" role="button" tabindex="0" title="Klik untuk lihat part NG"' : '') +
+            kpiHtml('Yield', yld, '(OK + OK*) / total') +
+            kpiHtml('SET 2–4', nSet ? (set24 / nSet * 100).toFixed(1).replace('.', ',') + '%' : '–', NUM(set24) + ' part tanpa verifikasi race') +
+            kpiHtml('Titik hijau grafik', NUM(red), NUM(redTools) + ' grafik punya titik hijau');
+        sb.innerHTML = segHtml([1, 2, 3, 4].map(function (k, i) { return {l:'SET ' + k, v:S.sets[k], c:SETC[i], dark:i === 3}; })) +
+            legHtml([1, 2, 3, 4].map(function (k, i) { return {l:'SET ' + k + ' · ' + NUM(S.sets[k]), c:SETC[i]}; }));
+        var row = function (n, d) {
+            return '<div class="csv-sum" style="display:grid;grid-template-columns:64px 1fr;gap:10px;align-items:center;margin-bottom:8px"><b>' + n + '</b>' +
+                segHtml([{l:'OK', v:d.OK, c:GOOD}, {l:'OK*', v:d['OK*'], c:WARN, dark:true}, {l:'NG', v:d.NG, c:BAD, a:' data-ng="' + n + '"'}]) + '</div>';
+        };
+        sd.innerHTML = row('FRONT', S.front) + row('REAR', S.rear) + legHtml([
+            {l:'OK · F ' + NUM(S.front.OK) + ' / R ' + NUM(S.rear.OK), c:GOOD},
+            {l:'OK* · F ' + NUM(S.front['OK*']) + ' / R ' + NUM(S.rear['OK*']), c:WARN},
+            {l:'NG · F ' + NUM(S.front.NG) + ' / R ' + NUM(S.rear.NG), c:BAD}]);
+        var rg = document.getElementById('scope-range'), st = document.getElementById('scope-status');
+        if (rg) rg.textContent = 'Data CSV · ' + SUM.label + ' · PROG ' + PROG + ' · ' + (SCOPE_TXT[curScope] || '') + ' · ' + curDate + ' · ' + SUM.range;
+        if (st) st.innerHTML = '<span class="csv-sum" style="font-size:12px;opacity:.8">sumber: ' + SUM.src + '</span>';
+    }
+    function updateSummary(data, ds) {
+        if (LAYOUT !== 'duo') { SUM = null; return; }   // aturan ringkasan ini untuk susunan register baru
+        SUM = {s:summarize(data), label:ds.label, src:SOURCE,
+               range:(data.length ? jam(data[0].t).slice(0, 5) + ' – ' + jam(data[data.length - 1].t).slice(0, 5) : '')};
+        applySummary();
+    }
+    // monitoring.js menulis ulang kartu ringkasan dari database; tulis ulang dengan data CSV kalau itu terjadi
+    if (typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function () {
+            var kp = document.getElementById('kpis');
+            if (SUM && kp && !kp.querySelector('.csv-sum')) applySummary();
+        });
+        ['kpis', 'set-bar', 'side-bars', 'scope-range'].forEach(function (id) {
+            var n = document.getElementById(id);
+            if (n) obs.observe(n, {childList:true, characterData:true, subtree:true});
+        });
+    }
+
+    // ===== Popup NG: klik kartu NG (atau bagian NG di bar FRONT/REAR) di ringkasan =====
+    // Menampilkan part NG, tool yang gagal, skor AI, penyebab, grafik lain yang ikut hijau di jam yang sama,
+    // dan tombol untuk membuka analisa datum atau melompat ke titik hijau di grafik.
+    var ngBox = document.getElementById('aktNg'), ngBack = document.getElementById('aktNgBack'), ngFilter = 'all', ngShown = [], ngHour = null;
+    function closeNg() { ngBox.hidden = true; ngBack.hidden = true; }
+    ngBack.addEventListener('click', closeNg);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !ngBox.hidden) closeNg(); });
+    function redMap() {   // jam ke-i → daftar grafik (selain grafik AI) yang titik hijaunya jatuh di jam itu
+        var m = {};
+        rendered.forEach(function (r) {
+            if (r.ch.fail) return;
+            r.st.red.forEach(function (i) { (m[i] = m[i] || []).push(r); });
+        });
+        return m;
+    }
+    function redName(r) { return r.ch.tool + (r.ch.kind === 'pos' ? ' ' + r.ch.label.replace('Position ', '') : r.ch.kind === 'det' ? ' Detection' : ''); }
+    function sideWhy(s, e) {
+        var rc = e.race.length ? ' · race: ' + e.race.join(', ') : '';
+        if (s.side === 'FRONT' && e.set > 1) return s.tool + ': AI menilai Fail (SET ' + e.set + ', tanpa verifikasi race)';
+        return s.tool + ': AI menilai Fail' + (RACE_LIMIT ? ', lebar race di luar batas' : '; batas race belum diisi, jadi dihitung NG') + rc;
+    }
+    function ngMatch(e, f) { return f === 'all' || e.sides.some(function (s) { return s.side === f || s.tool === f; }); }
+    function hourHtml(base) {   // NG per jam (mengikuti filter sisi/tool, tidak mengikuti filter jam)
+        var order = [], tot = {}, ng = {};
+        DATA.forEach(function (r) { var k = jam(r.t).slice(0, 2); if (!(k in tot)) { tot[k] = 0; ng[k] = 0; order.push(k); } tot[k]++; });
+        base.forEach(function (e) { ng[jam(DATA[e.i].t).slice(0, 2)]++; });
+        var mx = 0, top = null, avg = DATA.length ? base.length / DATA.length : 0;
+        order.forEach(function (k) { if (ng[k] > mx || (ng[k] === mx && ng[k] && ng[k] / tot[k] > ng[top] / tot[top])) { mx = ng[k]; top = k; } });
+        var h = '<div class="akt-p-label">NG per jam · klik batang untuk menyaring daftar</div><div class="akt-hr">';
+        order.forEach(function (k) {
+            var n = ng[k], rate = n / tot[k], hot = n >= 2 && avg > 0 && rate >= 2 * avg;
+            h += '<div class="akt-hr-c' + (ngHour === k ? ' is-on' : '') + '" data-h="' + k + '" title="' + k + ':00 · NG ' + n + ' dari ' + tot[k] + ' part (' + (rate * 100).toFixed(1).replace('.', ',') + '%)">' +
+                 '<span class="akt-hr-n">' + (n || '') + '</span><div class="akt-hr-bar' + (hot ? ' hot' : '') + '" style="height:' + (mx ? Math.max(n ? 4 : 1, Math.round(n / mx * 80)) : 1) + 'px"></div><span class="akt-hr-h">' + k + '</span></div>';
+        });
+        h += '</div>';
+        if (ngHour !== null) h += '<div class="akt-p-chips"><button type="button" class="akt-p-chip" data-h="">Tampilkan semua jam (sekarang jam ' + esc(ngHour) + ')</button></div>';
+        if (top && mx) {
+            h += '<div class="akt-p-note">' + (base.length >= 3 && mx / base.length >= 0.5
+                ? 'NG <b>bergerombol di jam ' + top + ':00</b> (' + mx + ' dari ' + base.length + ' NG, ' + Math.round(mx / base.length * 100) + '%). Cek kejadian di jam itu: ganti part, cahaya, suhu, atau kamera. Batang merah terang = jam dengan laju NG lebih dari 2× rata-rata.'
+                : 'NG relatif <b>tersebar</b>. Jam terbanyak ' + top + ':00 (' + mx + ' NG, ' + (ng[top] / tot[top] * 100).toFixed(1).replace('.', ',') + '% dari part di jam itu). Kalau tersebar, penyebabnya lebih mungkin acak atau di tool AI, bukan kejadian di jam tertentu.') + '</div>';
+        }
+        return h;
+    }
+    function causeHint(t) {   // dugaan penyebab menurut jenis tool yang ikut hijau saat NG
+        if (t === E) return 'Posisi part di jig atau kamera EDGE bergeser. Edge Position adalah datum utama, jadi tool lain ikut menyimpang';
+        if (/^Jig Edge/.test(t)) return 'Posisi jig atau tepi jig bergeser';
+        if (/Edge/.test(t)) return 'Posisi tepi part atau pencahayaan tepi berubah';
+        if (/^(X-Axis|Y-Axis)/.test(t)) return 'Posisi atau lebar race terbaca bergeser (cek dudukan part terhadap race)';
+        if (/^Swash/.test(t)) return 'Jarak swash ke jig berubah, part kemungkinan tidak duduk rata';
+        if (/^Part/.test(t)) return 'Posisi atau ukuran part berubah (part miring atau salah dudukan)';
+        if (/^Race/.test(t)) return 'Lebar race di luar kebiasaan, cek ukuran part atau race';
+        return 'Cek tool ini dan datumnya';
+    }
+    function causeNote(rows, nA) {
+        var st = rows.filter(function (x) { return x.d >= 0.2; }), t;
+        if (!st.length) {
+            t = 'Belum ada grafik yang jelas berhubungan dengan NG. <b>Kemungkinan penyebab ada di tool AI itu sendiri</b> (cahaya, fokus, atau kondisi permukaan part), bukan pergeseran posisi atau datum.';
+        } else {
+            var ed = st.filter(function (x) { return x.t === E; })[0], uniq = [], seen = {};
+            st.forEach(function (x) { if (!seen[x.t]) { seen[x.t] = 1; uniq.push(x); } });
+            if (ed) {
+                var others = uniq.filter(function (x) { return x.t !== E; }).slice(0, 3).map(function (x) { return esc(x.n); });
+                t = '<b>Kemungkinan penyebab utama: datum Edge Position bergeser</b> (hijau di ' + Math.round(ed.pn * 100) + '% kejadian NG). ' + esc(causeHint(E)) + '.' +
+                    (others.length ? ' Grafik lain yang ikut: ' + others.join(', ') + '.' : '');
+            } else {
+                t = '<b>Kemungkinan penyebab:</b> ' + uniq.slice(0, 2).map(function (x) { return esc(x.t) + ' (' + esc(causeHint(x.t)).toLowerCase() + ')'; }).join('; ') + '.';
+            }
+        }
+        return '<div class="akt-p-note" style="border-left:3px solid var(--akt-red)">' + t + (nA < 5 ? ' <i>Sampel NG sedikit, jadi ini baru dugaan.</i>' : '') + '</div>';
+    }
+    function corrHtml(base) {   // grafik mana yang titik hijaunya sering ikut muncul saat NG
+        var nA = base.length; if (!nA) return '';
+        var aIdx = {}; base.forEach(function (e) { aIdx[e.i] = 1; });
+        var rest = DATA.length - nA, rows = [];
+        rendered.forEach(function (r) {
+            if (r.ch.fail || !r.st.red.length) return;
+            var a = 0; r.st.red.forEach(function (i) { if (aIdx[i]) a++; });
+            if (!a) return;
+            var pn = a / nA, po = rest > 0 ? (r.st.red.length - a) / rest : 0;
+            rows.push({n:redName(r), t:r.ch.tool, a:a, pn:pn, po:po, d:pn - po});
+        });
+        rows.sort(function (x, y) { return y.d - x.d; });
+        var h = '<div class="akt-p-label">Grafik yang berhubungan dengan NG</div>', pc = function (x) { return Math.round(x * 100) + '%'; };
+        if (!rows.length) return h + '<div class="akt-p-note">Tidak ada grafik lain yang titik hijaunya jatuh bersamaan dengan NG. Penyebab kemungkinan ada di tool AI itu sendiri, bukan di posisi atau datum.</div>';
+        h += '<div class="akt-p-wrap"><table class="akt-p-table"><thead><tr><th>Grafik</th><th class="r">Hijau saat NG</th><th class="r">Hijau saat bukan NG</th><th class="r">Selisih</th><th>Indikasi</th><th>Kemungkinan penyebab</th></tr></thead><tbody>';
+        rows.slice(0, 8).forEach(function (x) {
+            var cls = x.d >= 0.4 ? 'is-far' : x.d >= 0.2 ? 'is-mid' : 'is-ok', tx = x.d >= 0.4 ? 'kuat' : x.d >= 0.2 ? 'sedang' : 'lemah';
+            h += '<tr><td>' + esc(x.n) + '</td><td class="r">' + x.a + ' / ' + nA + ' (' + pc(x.pn) + ')</td><td class="r">' + pc(x.po) + '</td>' +
+                 '<td class="r">' + (x.d >= 0 ? '+' : '−') + Math.round(Math.abs(x.d) * 100) + ' poin</td><td class="' + cls + '">' + tx + '</td><td style="font-size:13px;color:#d3dde7;min-width:220px">' + esc((tx === 'lemah' ? '(lemah, bisa kebetulan) ' : '') + causeHint(x.t)) + '</td></tr>';
+        });
+        h += '</tbody></table></div>' + causeNote(rows, nA) + '<div class="akt-p-note">Cara baca: kalau sebuah grafik hijau di ' + pc(rows[0].pn) + ' kejadian NG tetapi hanya ' + pc(rows[0].po) +
+             ' saat bukan NG, grafik itu patut dicek lebih dulu. ' + (nA < 5 ? '<b>Sampel NG baru ' + nA + ' part, jadi ini baru indikasi.</b> ' : '') +
+             'Ini korelasi, bukan bukti sebab-akibat.</div>';
+        return h;
+    }
+    function openNg(f, keepHour) {
+        if (!SUM) return;
+        ngFilter = f || 'all'; if (!keepHour) ngHour = null;
+        var S = SUM.s, L = S.list, rm = redMap(), tools = {}, order = [];
+        L.forEach(function (e) { e.sides.forEach(function (s) { if (!(s.tool in tools)) { tools[s.tool] = 0; order.push(s.tool); } tools[s.tool]++; }); });
+        order.sort();
+        var base = L.filter(function (e) { return ngMatch(e, ngFilter); });
+        var rt = function (n) { return S.total ? (n / S.total * 100).toFixed(2).replace('.', ',') + '%' : '–'; };
+        ngShown = base.filter(function (e) { return ngHour === null || jam(DATA[e.i].t).slice(0, 2) === ngHour; });
+        var h = '<div class="akt-p-head"><div><h3 class="akt-p-title" id="aktNgTitle">Part NG · ' + esc(SUM.label) + '</h3>' +
+            '<div class="akt-p-sub">' + NUM(S.ng) + ' part NG dari ' + NUM(S.total) + ' · ' + esc(SCOPE_TXT[curScope] || '') + ' · ' + esc(curDate) +
+            ' · NG Ratio ' + rt(S.ng) + ' · ' + NUM(S.ngFront) + ' FRONT AI fail, ' + NUM(S.ngRear) + ' REAR AI fail</div></div>' +
+            '<button type="button" class="akt-p-close" data-act="close" aria-label="Tutup">✕</button></div>';
+        h += '<div class="akt-p-label">NG per tool · klik untuk menyaring</div><div class="akt-p-chips">';
+        var chip = function (v, txt) { return '<button type="button" class="akt-p-chip' + (ngFilter === v ? ' is-on' : '') + '" data-f="' + esc(v) + '">' + esc(txt) + '</button>'; };
+        h += chip('all', 'Semua · ' + NUM(S.ng) + ' · ratio ' + rt(S.ng));
+        if (S.ngFront) h += chip('FRONT', 'FRONT · ' + NUM(S.ngFront) + ' · ratio ' + rt(S.ngFront));
+        if (S.ngRear) h += chip('REAR', 'REAR · ' + NUM(S.ngRear) + ' · ratio ' + rt(S.ngRear));
+        order.forEach(function (t) { h += chip(t, t.toUpperCase() + ' AI Fail · ' + NUM(tools[t]) + ' · ratio ' + rt(tools[t])); });
+        h += '</div>' + hourHtml(base) + corrHtml(base) + '<div class="akt-ng-bar"><span class="akt-p-sub">Menampilkan ' + NUM(ngShown.length) + ' part' +
+            (ngShown.length > 300 ? ' (300 pertama; unduh CSV untuk semuanya)' : '') + '</span><span class="sp"></span>' +
+            '<button type="button" class="akt-ng-btn" data-act="csv">⬇ Unduh daftar NG (CSV)</button></div>';
+        if (!ngShown.length) {
+            h += '<div class="akt-p-note">Tidak ada part NG pada pilihan ini.</div>';
+        } else {
+            h += '<div class="akt-p-wrap"><table class="akt-p-table akt-ng-table"><thead><tr><th>#</th><th>Jam</th><th>SET</th><th>Sisi · tool</th>' +
+                '<th class="r">Skor AI</th><th>Penyebab</th><th>Grafik lain yang hijau di jam ini</th><th></th></tr></thead><tbody>';
+            ngShown.slice(0, 300).forEach(function (e, n) {
+                var others = [], seen = {};
+                (rm[e.i] || []).forEach(function (r) { var nm = redName(r); if (!seen[nm]) { seen[nm] = 1; others.push(nm); } });
+                var oh = others.length
+                    ? others.slice(0, 8).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + (others.length > 8 ? '<span>+' + (others.length - 8) + ' lainnya</span>' : '')
+                    : '<small>tidak ada, hanya AI yang gagal</small>';
+                h += '<tr><td>' + (n + 1) + '</td><td>' + esc(jam(DATA[e.i].t)) + '</td><td>' + (e.set || '–') + '</td>' +
+                    '<td>' + e.sides.map(function (s) { return esc(s.side + ' · ' + s.tool); }).join('<br>') + '</td>' +
+                    '<td class="r">' + e.sides.map(function (s) { return fmt(s.score); }).join(' / ') + '</td>' +
+                    '<td class="why">' + e.sides.map(function (s) { return esc(sideWhy(s, e)); }).join('<br>') + '</td>' +
+                    '<td><div class="akt-ng-others">' + oh + '</div></td><td><div class="akt-ng-act">' +
+                    e.sides.map(function (s) {
+                        var tl = e.sides.length > 1 ? ' ' + esc(s.tool) : '';
+                        return '<button type="button" data-act="an" data-i="' + e.i + '" data-tool="' + esc(s.tool) + '">Analisa' + tl + '</button>' +
+                               '<button type="button" data-act="go" data-i="' + e.i + '" data-tool="' + esc(s.tool) + '">Lihat grafik' + tl + '</button>';
+                    }).join('') + '</div></td></tr>';
+            });
+            h += '</tbody></table></div>';
+        }
+        h += '<div class="akt-p-note">NG di sini adalah NG karena AI Fail. NG karena EDGE fail belum dihitung (CSV tidak punya hasil penilaian EDGE). ' +
+             '"Analisa" membuka panel penyebab dan datum untuk grafik AI tool itu, sedangkan "Lihat grafik" menggulir ke grafik tool tersebut dan menyorot titik merahnya. ' +
+             'NG Ratio = jumlah NG dibagi total part; garis merah putus-putus di grafik menandai jam part NG.</div>';
+        ngBox.innerHTML = h; ngBox.hidden = false; ngBack.hidden = false;
+        ngBox.querySelector('.akt-p-close').focus();
+    }
+    function ngChart(tool) { for (var i = 0; i < rendered.length; i++) { if (rendered[i].ch.tool === tool && rendered[i].ch.fail) return rendered[i]; } return null; }
+    function ngCsv() {
+        var q = function (s) { return '"' + String(s).replace(/"/g, '""') + '"'; };
+        var lines = [['TANGGAL_PRODUKSI', 'SHIFT', 'WAKTU', 'SET', 'SISI', 'TOOL', 'SKOR_AI', 'PENYEBAB', 'GRAFIK_MERAH_LAIN'].join(',')], rm = redMap();
+        ngShown.forEach(function (e) {
+            var r = DATA[e.i], others = [], seen = {};
+            (rm[e.i] || []).forEach(function (x) { var nm = redName(x); if (!seen[nm]) { seen[nm] = 1; others.push(nm); } });
+            e.sides.forEach(function (s) {
+                lines.push([r._d, r._s, jam(r.t), e.set || '', s.side, s.tool, s.score, q(sideWhy(s, e)), q(others.join('; '))].join(','));
             });
         });
-        var to; window.addEventListener('resize', function () { clearTimeout(to); to = setTimeout(function () { redraw(data); }, 150); });
-    }).catch(function (err) {
-        info.textContent = '';
-        list.innerHTML = '<div class="akt-empty">Data belum bisa dimuat: ' + err.message +
-            '<br>Taruh CSV kamera (format koma) di <code>public/data/prog38.csv</code>.</div>';
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([lines.join('\n')], {type:'text/csv;charset=utf-8'}));
+        a.download = 'part_NG_' + curDate + '_' + curScope + '_PROG' + PROG + '.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+    }
+    ngBox.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-act],[data-f],[data-h]') : null; if (!b) return;
+        var act = b.getAttribute('data-act');
+        if (b.hasAttribute('data-h')) { var hv = b.getAttribute('data-h'); ngHour = (hv === '' || ngHour === hv) ? null : hv; openNg(ngFilter, true); return; }
+        if (!act) { openNg(b.getAttribute('data-f'), true); return; }
+        if (act === 'close') { closeNg(); return; }
+        if (act === 'csv') { ngCsv(); return; }
+        var r = ngChart(b.getAttribute('data-tool')), i = +b.getAttribute('data-i');
+        if (!r) return;
+        closeNg();
+        if (act === 'an') { openPanel(r.ch, i); return; }
+        // act === 'go': tampilkan grafiknya (reset filter jumlah grafik kalau tersembunyi), gulir, sorot titik hijaunya
+        if (r.svg.closest('.akt-tool').style.display === 'none') {
+            var all = root.querySelector('#aktCount .akt-chip[data-f="all"]'); if (all) all.click();
+        }
+        var box = r.svg.closest('.akt-chart');
+        box.scrollIntoView({behavior:'smooth', block:'center'});
+        box.classList.add('akt-flash');
+        var dot = r.svg.querySelectorAll('.akt-dot')[r.st.red.indexOf(i)];
+        if (dot) dot.classList.add('akt-pulse');
+        setTimeout(function () { box.classList.remove('akt-flash'); if (dot) dot.classList.remove('akt-pulse'); }, 4500);
+    });
+    // kartu NG di ringkasan (di luar section ini, diisi ulang oleh applySummary) → delegasi di document
+    document.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('[data-ng]') : null;
+        if (b && SUM) openNg(b.getAttribute('data-ng'));
+    });
+    document.addEventListener('keydown', function (e) {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.getAttribute && e.target.getAttribute('data-ng') && SUM) {
+            e.preventDefault(); openNg(e.target.getAttribute('data-ng'));
+        }
+    });
+
+    // ===== Terhubung ke filter di atas: Tanggal produksi, Periode (Shift), Export CSV =====
+    // Tanggal produksi = 07.30 sampai 07.30 hari berikutnya. Shift 1 07.30-20.00, Shift 2 20.00-07.30.
+    var STORE = [], ALL_DATES = {}, curDS = 0, curDate = '', curScope = 'day', curProg = '38';
+    function progOf(i) { return DATASETS[i].prog || '38'; }
+    // tanggal & jumlah part dihitung per PROG NO, supaya 38 dan 44 tidak tercampur
+    function calcDates() {
+        ALL_DATES = {};
+        STORE.forEach(function (st, i) { if (st.rows && progOf(i) === curProg) Object.keys(st.dates).forEach(function (d) { ALL_DATES[d] = (ALL_DATES[d] || 0) + st.dates[d]; }); });
+    }
+    function pickProg() {
+        var has = function (i) { return STORE[i] && STORE[i].rows && Object.keys(STORE[i].dates).length; };
+        for (var i = 0; i < DATASETS.length; i++) if (progOf(i) === '38' && has(i)) return '38';
+        for (i = 0; i < DATASETS.length; i++) if (has(i)) return progOf(i);
+        return '38';
+    }
+    function onProg(p) {
+        curProg = p; calcDates();
+        var keys = Object.keys(ALL_DATES).sort().reverse();
+        if (!keys.length) { list.innerHTML = '<div class="akt-empty">Belum ada data untuk PROG NO ' + esc(p) + '.</div>'; return; }
+        if (!ALL_DATES[curDate]) curDate = keys[0];
+        for (var i = 0; i < DATASETS.length; i++) { if (datesOf(i)[curDate] && progOf(i) === curProg) { curDS = i; break; } }
+        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
+    }
+    var progBtns = [], onCls = ['is-on'];
+    function progDays(p) { var o = {}; STORE.forEach(function (st, i) { if (st.rows && progOf(i) === p) Object.keys(st.dates).forEach(function (d) { o[d] = 1; }); }); return Object.keys(o).length; }
+    var topPlaced = false;
+    function markProg() {
+        progBtns.forEach(function (x) {
+            var on = x.p === curProg;
+            onCls.forEach(function (c) { x.b.classList.toggle(c, on); });
+            x.b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            if (topPlaced) {   // warna aktif diberikan langsung supaya tidak bergantung pada class halaman induk
+                x.b.style.background = on ? '#2457d6' : 'transparent';
+                x.b.style.color = on ? '#fff' : '';
+                x.b.style.fontWeight = on ? '700' : '';
+                x.b.style.boxShadow = on ? '0 0 0 1px #5b8cff inset' : 'none';
+            }
+        });
+    }
+    // Tombol PROG NO dipasang di bar filter atas (di sebelah Periode) dengan meniru tampilan tombol Periode.
+    // Kalau bar filter atas tidak ditemukan, tombol tetap muncul di bagian Grafik per Tool.
+    function buildProgChips() {
+        if (progBtns.length) { markProg(); return; }
+        var ps = [];
+        DATASETS.forEach(function (d) { var p = d.prog || '38'; if (ps.indexOf(p) < 0) ps.push(p); });
+        ps.sort();
+        var scope = document.getElementById('f-scope'), wrap = scope && scope.parentNode, placed = false;
+        if (scope && wrap && wrap.children.length > 1 && scope.querySelector('button')) {
+            try {
+                var bs = [].slice.call(scope.querySelectorAll('button')), sg = bs.map(function (b) { return b.className.split(/\s+/).filter(Boolean); });
+                var common = sg[0].filter(function (c) { return sg.every(function (a) { return a.indexOf(c) >= 0; }); });
+                var act = [];
+                sg.forEach(function (a) { a.forEach(function (c) { if (common.indexOf(c) < 0 && act.indexOf(c) < 0 && sg.filter(function (x) { return x.indexOf(c) >= 0; }).length === 1) act.push(c); }); });
+                var g = wrap.cloneNode(true), gs = g.querySelector('#f-scope');
+                var lab = [].filter.call(g.children, function (c) { return !c.contains(gs); })[0];
+                [].forEach.call(g.querySelectorAll('[id]'), function (n) { n.removeAttribute('id'); });
+                g.removeAttribute('id'); gs.innerHTML = '';
+                ps.forEach(function (p) {
+                    var b = bs[0].cloneNode(true), k = b.children;
+                    b.removeAttribute('data-scope'); b.className = common.join(' '); b.type = 'button';
+                    if (k.length >= 2) { k[0].textContent = 'PROG ' + p; k[1].remove(); }
+                    else if (k.length === 1) {   // teks utama berupa text node di samping elemen kecil (mis. 'Shift 1' + jam): buang elemen kecilnya
+                        [].slice.call(b.childNodes).forEach(function (n) { b.removeChild(n); });
+                        b.appendChild(document.createTextNode('PROG ' + p));
+                    } else b.textContent = 'PROG ' + p;
+                    b.addEventListener('click', function (e) { e.stopPropagation(); onProg(p); });
+                    gs.appendChild(b); progBtns.push({b:b, p:p});
+                });
+                if (lab) lab.textContent = 'PROG NO';
+                wrap.parentNode.insertBefore(g, wrap);
+                if (act.length) onCls = act;
+                placed = true; topPlaced = true;
+            } catch (e) { progBtns = []; }
+        }
+        if (!placed) {
+            var box = document.getElementById('aktProg'); box.innerHTML = ''; onCls = ['is-on'];
+            ps.forEach(function (p) {
+                var b = document.createElement('button'); b.type = 'button'; b.className = 'akt-chip'; b.textContent = 'PROG NO ' + p;
+                b.addEventListener('click', function () { onProg(p); }); box.appendChild(b); progBtns.push({b:b, p:p});
+            });
+        }
+        markProg();
+    }
+    var SCOPE_TXT = {shift1:'Shift 1 · 07.30–20.00', shift2:'Shift 2 · 20.00–07.30', day:'Harian · 2 shift'};
+    var fDate = document.getElementById('f-date');
+    function annotate(rows, ds) {
+        rows.forEach(function (r) {
+            var m = /(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/.exec(r.t), d = null;
+            if (m) d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+            else if (ds.date) { var q = ds.date.split('-'); d = new Date(Date.UTC(+q[0], +q[1] - 1, +q[2])); }
+            var tm = /(\d{1,2}):(\d{2})/.exec(jam(r.t)), mins = tm ? (+tm[1]) * 60 + (+tm[2]) : 0;
+            if (!d) { r._d = ''; r._s = 0; return; }
+            if (mins < 450) d = new Date(d.getTime() - 86400000);   // sebelum 07.30 = masih tanggal produksi kemarin
+            r._d = d.toISOString().slice(0, 10);
+            r._s = (mins >= 450 && mins < 1200) ? 1 : 2;
+        });
+    }
+    function dayLabel(d) {
+        var t = new Date(d + 'T00:00:00');
+        return t.toLocaleDateString('id-ID', {weekday:'short', day:'2-digit', month:'short', year:'numeric'});
+    }
+    function datesOf(i) { return (STORE[i] && STORE[i].rows) ? STORE[i].dates : {}; }
+    function fillDateSelect() {
+        if (!fDate) return;
+        var keys = Object.keys(ALL_DATES).sort().reverse();
+        fDate.innerHTML = keys.map(function (d) {
+            return '<option value="' + d + '">' + dayLabel(d) + ' · ' + NUM(ALL_DATES[d]) + ' part (CSV)</option>';
+        }).join('');
+        fDate.value = curDate;
+    }
+    function fillDatasetSelect() {
+        sel.innerHTML = '';
+        DATASETS.forEach(function (ds, i) {
+            if (!datesOf(i)[curDate] || progOf(i) !== curProg) return;
+            var o = document.createElement('option');
+            o.value = i; o.textContent = ds.label;
+            sel.appendChild(o);
+        });
+        sel.value = curDS;
+    }
+    function render() {
+        var st = STORE[curDS], ds = DATASETS[curDS];
+        closePanel(); closeNg(); tip.hidden = true;
+        if (!st || !st.rows) {
+            list.innerHTML = '<div class="akt-empty">Data ' + esc(ds ? ds.label : '') + ' belum bisa dimuat: ' + esc(st ? st.err : '') + '</div>';
+            return;
+        }
+        var wantShift = curScope === 'shift1' ? 1 : curScope === 'shift2' ? 2 : 0;
+        var rows = st.rows.filter(function (r) { return r._d === curDate && (!wantShift || r._s === wantShift); });
+        PROG = ds.prog || '38'; SOURCE = ds._src || ds.csv; LAYOUT = st.layout;
+        TOOLS = LAYOUT === 'tri' ? toolsTri() : toolsDuo();
+        curData = rows;
+        if (!rows.length) {
+            rendered = [];
+            list.innerHTML = '<div class="akt-empty">Tidak ada data ' + esc(ds.label) + ' untuk ' + esc(dayLabel(curDate)) + ' · ' + esc(SCOPE_TXT[curScope]) + '.</div>';
+            info.hidden = false; info.textContent = 'PROG NO ' + PROG + ' · ' + SOURCE + ' · 0 data pada pilihan ini';
+            SUM = {s:summarize([]), label:ds.label, src:SOURCE, range:''};
+            if (LAYOUT === 'duo') applySummary();
+            return;
+        }
+        info.hidden = false;
+        build(rows);
+        info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v19';
+        updateSummary(rows, ds);   // dihitung sebelum grafik digambar ulang supaya penanda NG ikut tampil
+        applyFilter();
+    }
+    function onDate(v) {
+        if (!v) return;
+        curDate = v;
+        if (!datesOf(curDS)[v]) {
+            for (var i = 0; i < DATASETS.length; i++) { if (datesOf(i)[v] && progOf(i) === curProg) { curDS = i; break; } }
+        }
+        fillDatasetSelect(); render();
+    }
+    function onDataset(i) {
+        curDS = i;
+        var ds = datesOf(i);
+        if (!ds[curDate]) {
+            curDate = Object.keys(ds).sort().reverse()[0] || curDate;
+            if (fDate) fDate.value = curDate;
+            fillDatasetSelect();
+        }
+        render();
+    }
+    function exportCSV() {
+        var rows = curData; if (!rows.length) return;
+        var cols = Object.keys(rows[0]).filter(function (k) { return isW(k); }).sort();
+        var lines = [['TANGGAL_PRODUKSI', 'SHIFT', 'WAKTU', 'PROG NO'].concat(cols).join(',')];
+        rows.forEach(function (r) {
+            lines.push([r._d, r._s, jam(r.t), PROG].concat(cols.map(function (c) { return r[c] === null || r[c] === undefined ? '' : r[c]; })).join(','));
+        });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([lines.join('\n')], {type:'text/csv;charset=utf-8'}));
+        a.download = 'analisa_' + curDate + '_' + curScope + '_PROG' + PROG + '.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+    }
+
+    var dates = document.getElementById('aktDates');
+    var sel = document.createElement('select');
+    sel.className = 'akt-date-select';
+    sel.setAttribute('aria-label', 'Pilih data (file CSV)');
+    sel.addEventListener('change', function () { onDataset(+sel.value); });
+    dates.appendChild(sel);
+    root.querySelectorAll('#aktCount .akt-chip').forEach(function (b) {
+        b.addEventListener('click', function () {
+            root.querySelectorAll('#aktCount .akt-chip').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+            curFilter = b.dataset.f; applyFilter();
+        });
+    });
+    var to; window.addEventListener('resize', function () { clearTimeout(to); to = setTimeout(function () { redraw(curData); }, 150); });
+
+    // filter atas
+    if (fDate) {
+        fDate.addEventListener('change', function () { onDate(fDate.value); });
+        ['f-prev', 'f-next'].forEach(function (id) {
+            var b = document.getElementById(id);
+            if (b) b.addEventListener('click', function () { setTimeout(function () { onDate(fDate.value); }, 0); });
+        });
+    }
+    document.querySelectorAll('#f-scope button').forEach(function (b) {
+        b.addEventListener('click', function () { if (SCOPE_TXT[b.dataset.scope]) { curScope = b.dataset.scope; if (STORE.length) render(); } });
+    });
+    document.addEventListener('click', function (e) {       // Export CSV dari data CSV yang sedang tampil
+        var b = e.target && e.target.closest ? e.target.closest('[data-export="csv"]') : null;
+        if (!b || !curData.length) return;
+        e.stopImmediatePropagation(); e.preventDefault(); exportCSV();
+    }, true);
+
+    // ===== TAMBAHAN v16: titik NG, 2 model analisa, NG Ratio hari/minggu/bulan, urutan upper/lower =====
+
+    // Batas resmi (isi setelah angka dari QC ada). Format: PROG -> kode register -> {lo, hi}
+    // Contoh: {'38': {'W0016': {lo:100, hi:200}}}
+    var LIMITS = {'38': {}, '44': {}};
+    var NGC = '#ff3b3b';                       // warna titik NG (merah)
+    var recapMode = 'day', rankKey = 'sig';
+
+    var css = document.createElement('style');
+    css.textContent =
+        '.akt-ngdot{cursor:pointer}.akt-ngdot:hover circle:last-child{stroke:#fff;stroke-width:2}' +
+        '.akt-x{background:var(--akt-card);border:1px solid var(--akt-line);border-radius:12px;padding:10px 14px;margin-bottom:12px}' +
+        '.akt-x>summary{cursor:pointer;font-weight:800;font-size:15px}' +
+        '.akt-x details>summary{cursor:pointer;padding:8px 10px;border-bottom:1px solid var(--akt-line);font-size:14px}' +
+        '.akt-x .akt-p-wrap{max-height:360px;overflow:auto}' +
+        '.akt-x tr[data-go]{cursor:pointer}.akt-x tr[data-go]:hover{background:#1a2430}';
+    document.head.appendChild(css);
+
+    var recapBox = document.createElement('details'), rankBox = document.createElement('details');
+    recapBox.className = rankBox.className = 'akt-x';
+    var head = root.querySelector('.akt-head');      // panel di atas judul "Grafik per Tool"
+    head.parentNode.insertBefore(recapBox, head);
+    head.parentNode.insertBefore(rankBox, head);
+
+    function pct(n, t) { return t ? (n / t * 100).toFixed(2).replace('.', ',') + '%' : '–'; }
+    function limitOf(code) { return (LIMITS[PROG] || {})[code] || null; }
+    function chartName(ch) { return ch.tool + (ch.kind === 'pos' ? ' · ' + ch.label.replace('Position ', '') : ''); }
+
+    // Status satu nilai ukur: pakai batas resmi kalau ada, kalau tidak hanya indikasi ±2σ
+    function judge(ch, i) {
+        var v = ch.st.vals[i], lim = limitOf(ch.code);
+        if (v === null || v === undefined) return {v:null, bad:false, txt:'tidak ada data', cls:''};
+        if (lim) {
+            var out = v < lim.lo || v > lim.hi;
+            return {v:v, bad:out, txt:out ? 'NG (di luar ' + fmt(lim.lo) + '–' + fmt(lim.hi) + ')' : 'OK', cls:out ? 'is-far' : 'is-ok'};
+        }
+        var z = ch.st.sd ? (v - ch.st.mean) / ch.st.sd : 0, far = Math.abs(z) > 2;
+        return {v:v, bad:far, txt:far ? (z > 0 ? '▲ menyimpang atas' : '▼ menyimpang bawah') : 'normal', cls:far ? 'is-far' : 'is-ok'};
+    }
+    function measureCharts() {
+        return rendered.filter(function (r) { return !r.ch.fail && r.ch.kind !== 'det' && !/^Race/.test(r.ch.tool); });
+    }
+
+    // ===== Klik titik NG: langsung tampil datumnya =====
+    function openNgPart(e) {
+        var i = e.i, failed = e.sides.map(function (s) { return s.tool; });
+        var related = {};
+        failed.forEach(function (t) { related[t] = 1; (DATUM[t] || []).forEach(function (d) { related[d] = 1; }); });
+        var all = measureCharts();
+        var rows = all.filter(function (r) { return related[r.ch.tool] || judge(r.ch, i).bad; });
+        var nBad = all.filter(function (r) { return judge(r.ch, i).bad; }).length;
+        var official = all.some(function (r) { return limitOf(r.ch.code); });
+        var h = '<div class="akt-p-head"><div><h3 class="akt-p-title" id="aktPTitle">Part NG · jam ' + esc(jam(DATA[i].t)) + '</h3>' +
+            '<div class="akt-p-sub">SET ' + (e.set || '–') + ' · PROG ' + esc(PROG) + '</div></div>' +
+            '<button type="button" class="akt-p-close" aria-label="Tutup">✕</button></div>' +
+            '<div class="akt-p-label">Model 1 · AI Classification</div><div class="akt-p-main">' +
+            e.sides.map(function (s) { return '<div><b>' + esc(s.side + ' · ' + s.tool) + '</b>: NG, skor AI ' + fmt(s.score) + '</div>'; }).join('') + '</div>' +
+            '<div class="akt-p-label">Model 2 · Pengukuran part</div><div class="akt-p-note">' +
+            (nBad ? nBad + ' datum ' + (official ? 'di luar batas / menyimpang' : 'menyimpang dari rata-rata ± 2σ') : 'Tidak ada datum yang menyimpang di jam ini') +
+            (official ? '' : '. Batas resmi belum diisi, jadi ini indikasi, bukan keputusan NG.') + '</div>' +
+            '<div class="akt-p-wrap"><table class="akt-p-table"><thead><tr><th>Datum</th><th class="r">Nilai</th><th class="r">Rata-rata</th><th>Status</th></tr></thead><tbody>' +
+            rows.map(function (r) {
+                var j = judge(r.ch, i);
+                return '<tr><td>' + esc(chartName(r.ch)) + ' <small>' + r.ch.code + '</small></td><td class="r">' + fmt(j.v) +
+                    '</td><td class="r">' + fmt(r.st.mean) + '</td><td class="' + j.cls + '">' + j.txt + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+        panel.innerHTML = h; panel.hidden = false; back.hidden = false;
+        panel.querySelector('.akt-p-close').addEventListener('click', closePanel);
+    }
+
+    // ===== Titik NG warna lain di semua grafik =====
+    var drawBase = draw;
+    draw = function (svg, data, st, ch) {
+        drawBase(svg, data, st, ch);
+        if (!SUM || !SUM.s || LAYOUT !== 'duo') return;
+        var ok = st.vals.filter(function (v) { return v !== null; });
+        if (!ok.length) return;
+        var W = svg.clientWidth || 300, H = 170, L = 44, R = 6, T = 8, B = 20;
+        var lo = Math.min.apply(null, ok), hi = Math.max.apply(null, ok);
+        if (ch.kind === 'det') { lo = 0; hi = 1; } else if (lo === hi) { lo -= 1; hi += 1; }
+        var pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+        var n = st.vals.length;
+        SUM.s.list.forEach(function (e) {
+            if (e.i >= n) return;
+            // titik merah hanya di grafik AI milik tool yang menilai part ini NG
+            if (!ch.fail || !e.sides.some(function (x) { return x.tool === ch.tool; })) return;
+            var v = st.vals[e.i];
+            var cx = L + (n <= 1 ? 0 : e.i * (W - L - R) / (n - 1));
+            var cy = v === null ? H - B : T + (hi - v) * (H - T - B) / (hi - lo);   // tanpa nilai: titik di dasar grafik
+            var g = el('g', {class:'akt-ngdot', tabindex:0, role:'button', 'aria-label':'Part NG jam ' + data[e.i].t}, svg);
+            el('title', {}, g).textContent = 'NG · ' + jam(data[e.i].t) + ' · klik untuk lihat datum';
+            el('circle', {cx:cx, cy:cy, r:9, fill:'transparent'}, g);
+            el('circle', {cx:cx, cy:cy, r:4.5, fill:NGC, stroke:'#111820', 'stroke-width':1}, g);
+            g.addEventListener('click', function () { tip.hidden = true; openNgPart(e); });
+            g.addEventListener('keydown', function (k) { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); openNgPart(e); } });
+        });
+    };
+
+    // ===== NG Ratio per hari / minggu / bulan =====
+    function allRows() {   // gabungan semua file untuk PROG yang dipilih, baris kembar dibuang
+        var seen = {}, out = [], want = curScope === 'shift1' ? 1 : curScope === 'shift2' ? 2 : 0;
+        STORE.forEach(function (s, i) {
+            if (!s || !s.rows || s.layout !== 'duo' || progOf(i) !== curProg) return;
+            var mine = {};                       // baris kembar hanya dibuang antar file, bukan di dalam satu file
+            s.rows.forEach(function (r) {
+                if (!r._d || (want && r._s !== want)) return;
+                var k = [r._d, r.t, r.W0016, r.W0018, r.W0050, r.W0068].join('|');
+                if (!seen[k]) { mine[k] = 1; out.push(r); }
+            });
+            Object.assign(seen, mine);
+        });
+        return out;
+    }
+    function periodKey(d, mode) {
+        if (mode === 'month') return d.slice(0, 7);
+        if (mode === 'day') return d;
+        var t = new Date(d + 'T00:00:00Z');
+        t.setUTCDate(t.getUTCDate() - (t.getUTCDay() + 6) % 7);     // mundur ke hari Senin
+        return t.toISOString().slice(0, 10);
+    }
+    function groupBy(rows, mode) {
+        var g = {};
+        rows.forEach(function (r) { var k = periodKey(r._d, mode); (g[k] = g[k] || []).push(r); });
+        return g;
+    }
+    function ratioLine(label, rows) {
+        var s = summarize(rows);
+        return '<b>' + esc(label) + '</b> · ' + NUM(s.total) + ' part · NG ' + NUM(s.ng) + ' · <b style="color:' + NGC + '">NG Ratio ' + pct(s.ng, s.total) +
+            '</b> · FRONT ' + pct(s.ngFront, s.total) + ' · REAR ' + pct(s.ngRear, s.total);
+    }
+    function recap() {
+        var rows = allRows(), g = groupBy(rows, recapMode), keys = Object.keys(g).sort().reverse();
+        var h = '<summary>NG Ratio per hari / minggu / bulan · PROG ' + esc(curProg) + '</summary><div class="akt-filter" style="margin:10px 0">' +
+            [['day', 'Harian'], ['week', 'Mingguan'], ['month', 'Bulanan']].map(function (m) {
+                return '<button type="button" class="akt-chip' + (recapMode === m[0] ? ' is-on' : '') + '" data-m="' + m[0] + '">' + m[1] + '</button>';
+            }).join('') + '</div><div class="akt-p-sub">' + esc(SCOPE_TXT[curScope] || '') + (recapMode === 'day' ? '' : ' · klik baris untuk membuka per hari') + '</div>';
+        if (!rows.length) h += '<div class="akt-p-note">Belum ada data.</div>';
+        keys.forEach(function (k) {
+            if (recapMode === 'day') { h += '<div style="padding:8px 10px;border-bottom:1px solid var(--akt-line);font-size:14px">' + ratioLine(dayLabel(k), g[k]) + '</div>'; return; }
+            var days = groupBy(g[k], 'day'), n = Object.keys(days).length;
+            var label = (recapMode === 'week' ? 'Minggu mulai ' + dayLabel(k) : 'Bulan ' + k) + ' (' + n + ' hari data)';
+            h += '<details><summary>' + ratioLine(label, g[k]) + '</summary>' + Object.keys(days).sort().map(function (d) {
+                return '<div style="padding:6px 26px;font-size:13px">' + ratioLine(dayLabel(d), days[d]) + '</div>';
+            }).join('') + '</details>';
+        });
+        recapBox.innerHTML = h;
+    }
+    recapBox.addEventListener('click', function (e) {
+        var m = e.target.getAttribute && e.target.getAttribute('data-m');
+        if (m) { recapMode = m; recap(); }
+    });
+
+    // ===== Urutan grafik: upper tertinggi / lower terbawah =====
+    function rank() {
+        var ng = (SUM && SUM.s && LAYOUT === 'duo') ? SUM.s.list : [];
+        var rows = measureCharts().map(function (r) {
+            var v = r.st.vals.filter(function (x) { return x !== null; });
+            if (!v.length) return null;
+            var max = Math.max.apply(null, v), min = Math.min.apply(null, v), sd = r.st.sd;
+            var up = sd ? (max - r.st.mean) / sd : 0, down = sd ? (r.st.mean - min) / sd : 0;
+            return {r:r, max:max, min:min, up:up, down:down, sig:Math.max(up, down),
+                    ng:ng.filter(function (e) { return judge(r.ch, e.i).bad; }).length};
+        }).filter(Boolean);
+        rows.sort(function (a, b) { return b[rankKey] - a[rankKey]; });
+        var f1 = function (n) { return n.toFixed(1).replace('.', ',') + 'σ'; };
+        rankBox.innerHTML = '<summary>Urutan grafik: upper tertinggi dan lower terbawah</summary><div class="akt-filter" style="margin:10px 0">' +
+            [['sig', 'Paling jauh'], ['up', 'Upper tertinggi'], ['down', 'Lower terbawah'], ['ng', 'Paling sering saat NG']].map(function (m) {
+                return '<button type="button" class="akt-chip' + (rankKey === m[0] ? ' is-on' : '') + '" data-k="' + m[0] + '">' + m[1] + '</button>';
+            }).join('') + '</div><div class="akt-p-sub">Jarak dihitung dalam σ supaya grafik dengan skala berbeda bisa dibandingkan. Klik baris untuk ke grafiknya.</div>' +
+            '<div class="akt-p-wrap"><table class="akt-p-table"><thead><tr><th>Grafik</th><th class="r">Max</th><th class="r">Min</th><th class="r">Upper</th><th class="r">Lower</th><th class="r">Menyimpang saat NG</th></tr></thead><tbody>' +
+            rows.map(function (x) {
+                return '<tr data-go="' + x.r.ch.code + '"><td>' + esc(chartName(x.r.ch)) + ' <small>' + x.r.ch.code + '</small></td><td class="r">' + fmt(x.max) +
+                    '</td><td class="r">' + fmt(x.min) + '</td><td class="r">+' + f1(x.up) + '</td><td class="r">−' + f1(x.down) + '</td><td class="r">' + x.ng + ' / ' + ng.length + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+    }
+    rankBox.addEventListener('click', function (e) {
+        var k = e.target.getAttribute && e.target.getAttribute('data-k');
+        if (k) { rankKey = k; rank(); return; }
+        var tr = e.target.closest ? e.target.closest('tr[data-go]') : null;
+        if (!tr) return;
+        rendered.some(function (r) {
+            if (r.ch.code !== tr.getAttribute('data-go')) return false;
+            if (r.svg.closest('.akt-tool').style.display === 'none') root.querySelector('#aktCount .akt-chip[data-f="all"]').click();
+            var box = r.svg.closest('.akt-chart');
+            box.scrollIntoView({behavior:'smooth', block:'center'});
+            box.classList.add('akt-flash');
+            setTimeout(function () { box.classList.remove('akt-flash'); }, 3000);
+            return true;
+        });
+    });
+
+    var renderBase = render;
+    render = function () {
+        renderBase();
+        recap();
+        rank();
+    };
+
+    // muat semua CSV sekali, lalu tentukan tanggal & data yang tampil
+    info.hidden = false; info.textContent = 'Memuat semua data CSV…';
+    Promise.all(DATASETS.map(function (ds, i) {
+        return load(ds).then(function (rows) {
+            annotate(rows, ds);
+            var dts = {}; rows.forEach(function (r) { if (r._d) dts[r._d] = (dts[r._d] || 0) + 1; });
+            STORE[i] = {rows:rows, dates:dts, layout:detectLayout(rows)};
+        }).catch(function (err) { STORE[i] = {err:err.message}; });
+    })).then(function () {
+        curProg = pickProg(); calcDates();
+        var keys = Object.keys(ALL_DATES).sort().reverse();
+        if (!keys.length) {
+            info.textContent = '';
+            list.innerHTML = '<div class="akt-empty">Belum ada data CSV yang bisa dimuat. Taruh file di <code>public/data/</code> dan daftarkan di DATASETS.<br>' +
+                STORE.map(function (st, i) { return st.err ? esc(DATASETS[i].csv + ': ' + st.err) : ''; }).filter(Boolean).join('<br>') + '</div>';
+            return;
+        }
+        var cfg = {}; try { cfg = JSON.parse(document.getElementById('monitoring-config').textContent); } catch (e) {}
+        if (cfg.scope && SCOPE_TXT[cfg.scope]) curScope = cfg.scope;
+        curDate = ALL_DATES[cfg.date] ? cfg.date : keys[0];
+        for (var i = 0; i < DATASETS.length; i++) { if (datesOf(i)[curDate] && progOf(i) === curProg) { curDS = i; break; } }
+        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
     });
 })();
 </script>
