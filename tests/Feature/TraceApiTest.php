@@ -186,6 +186,31 @@ class TraceApiTest extends TestCase
         $this->assertSame('green', collect($this->getJson('/api/trace/serial?date=2026-11-30&serial=2300')->json('codes'))->firstWhere('code', 13)['quality']);
     }
 
+    public function test_final_weight_differences_between_cycles_and_weight2_minus_weight1(): void
+    {
+        $this->seedEvents([
+            // 2400: W1 log3 2 cycle, W2 log3 1 cycle -> c2−c1 W1, W2−W1 cycle 1, cycle 2 di-HOLD
+            [13, '2400', '01:00:00', 9000, 'OK'], [13, '2400', '01:01:00', 9050, 'OK'], [23, '2400', '01:20:00', 11866, null],
+            // 2500: W1 3 cycle, W2 log3 tanpa serial -> selisih antar weight belum bisa dihitung
+            [13, '2500', '02:00:00', 65533, 'NG'], [13, '2500', '02:01:00', 8744, 'OK'], [13, '2500', '02:02:00', 8750, 'OK'],
+        ]);
+
+        $w = $this->getJson('/api/trace/serial?date=2026-11-30&serial=2400')->assertOk()->json('analysis.weights');
+        $this->assertSame([2, 1], [$w['W1']['n'], $w['W2']['n']]);
+        $this->assertEquals(50, $w['W1']['diffs'][0]['diff']);
+        $this->assertEquals(2866, $w['cross'][0]['diff']); // W2 − W1 (11866 − 9000)
+        $this->assertSame(['ok', 'hold'], array_column($w['cross'], 'state'));
+        $this->assertSame(1, $w['hold']);
+        $this->assertStringContainsString('cycle 1: 11866 − 9000 = +2866', implode("\n", $w['lines']));
+        $this->assertStringContainsString('W2−W1: c1 +2866, c2 HOLD', $w['short']); // kolom tabel tracking & Excel
+
+        $w = $this->getJson('/api/trace/serial?date=2026-11-30&serial=2500')->assertOk()->json('analysis.weights');
+        $this->assertEquals([-56789, 6], array_column($w['W1']['diffs'], 'diff')); // c2−c1, c3−c2
+        $this->assertTrue($w['W1']['diffs'][0]['abnormal']);
+        $this->assertSame(['no_w2', 'no_w2', 'no_w2'], array_column($w['cross'], 'state'));
+        $this->assertStringContainsString('belum bisa dihitung', $w['short']);
+    }
+
     public function test_checksheet_is_saved_and_resumed_per_serial(): void
     {
         $this->seedEvents([[13, '2174', '01:06:51', 8724, 'OK'], [20, '2174', '01:21:47', null, null]]);

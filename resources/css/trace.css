@@ -273,3 +273,17 @@ button.flow-log:hover, button.flow-log:focus-visible { transform: translateY(-3p
 [data-theme="light"] .resume-list li.yellow { color: #a16207; }
 [data-theme="light"] .cb-warn { color: #b91c1c; }
 [data-theme="light"] .cycle-gap { color: #b45309; }
+
+/* selisih timbangan final log 3 (W1 / W2 / W2 − W1) */
+.wpanel { margin-top: 12px; }
+.wpanel .pop-sec { margin-top: 6px; }
+.wtbl th .codes { display: block; font-weight: 600; font-size: 11px; color: var(--muted); }
+.wtbl tbody th { text-align: left; white-space: nowrap; }
+.wtbl td.wv b { font-size: 14px; }
+.wtbl td.wv .qchip { margin-left: 6px; }
+.wtbl tr.w-cross { background: rgba(56, 189, 248, .06); }
+.wtbl tr.w-cross b { color: var(--ink); font-size: 14px; }
+.wtbl .w-abn { color: #fca5a5; }
+.wpanel .resume-list { margin-top: 8px; }
+td.wcell { font-size: 11.5px; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+td.wcell .w-hold { color: #fde047; font-weight: 700; }

@@ -148,6 +148,7 @@ export function openCodePopup(t, code) {
                 ev.length > 2 ? ` (${ev.slice(1).map((e) => `${e.cycle - 1}→${e.cycle}: ${dur(e.gap_prev)}`).join(', ')})` : '', '.'));
         }
     }
+    if ([13, 23].includes(c.code)) append(body, [weightPanel(t)]);
     body.append(qLegend());
     openModal(`Kode ${c.code} · ${c.pos} · ${c.log_label}`, body, { width: 1180 });
 }
@@ -244,11 +245,61 @@ export function openBetweenPopup(t) {
                 el('td', {}, s.negative ? el('span', { class: 'qchip q-yellow' }, `tumpang tindih ${dur(-s.gap)}`) : dur(s.gap)))),
                 el('tr', { class: 'total' }, el('td', { colspan: 4 }, el('b', {}, 'Total perpindahan')), el('td', {}, el('b', {}, dur(b.transfer_total))))))));
     }
+    append(body, [weightPanel(t, { compact: true })]);
     // ringkasan per log (dalam 1 log) & per pos (antar log)
     body.append(el('div', { class: 'pop-sec' }, 'Resume lengkap (dalam 1 log, antar log, antar pos)'),
         el('ul', { class: 'resume-list' }, a.overall.lines.map((l) => el('li', { class: /^NG LOLOS/.test(l) ? 'red' : /^NG diulang/.test(l) ? 'yellow' : /^Kesimpulan/.test(l) ? 'final' : '' }, l))));
     body.append(qLegend());
     openModal(`Selisih antar pos & resume · serial ${t.serial}`, body, { width: 1180 });
+}
+
+/* ------------------------------------------------------------------ selisih timbangan final (log 3) */
+const signed = (v) => (v === null || v === undefined ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v))}`);
+
+/**
+ * Panel selisih timbangan Weight 1 log 3 (kode 13) & Weight 2 log 3 (kode 23):
+ * antar cycle di 1 log (cycle n − cycle n-1) dan antar weight (W2 cycle n − W1 cycle n).
+ */
+export function weightPanel(t, { compact = false } = {}) {
+    const w = t.analysis?.weights;
+    if (!w || (!w.W1.n && !w.W2.n)) return null;
+    const nMax = Math.max(w.W1.n, w.W2.n, 1);
+    const cyc = [...Array(nMax).keys()];
+    const valCell = (side, i) => {
+        const c = side.cycles[i];
+        if (!c) return el('td', { class: 'muted' }, side.n ? `tidak ada cycle ${i + 1}` : '–');
+        return el('td', { class: 'wv' }, el('b', {}, num(c.value)), el('small', { class: 'mono' }, ` ${c.time}`),
+            c.judgement ? el('span', { class: `qchip ${c.judgement === 'NG' ? 'q-red' : 'q-green'}` }, c.judgement) : null,
+            c.abnormal ? el('span', { class: 'cb-warn' }, ' tidak wajar') : null);
+    };
+    const diffCell = (side) => el('td', {}, side.diffs.length
+        ? side.diffs.map((d) => el('div', { class: d.abnormal ? 'w-abn' : '' }, `cycle ${d.to} − cycle ${d.from} = `, el('b', {}, signed(d.diff)), d.abnormal ? ' (nilai tidak wajar)' : ''))
+        : el('span', { class: 'muted' }, side.n ? '1 cycle — tidak ada selisih' : '–'));
+    const row = (side) => {
+        const tr = el('tr', {}, el('th', {}, `${side.name}`, el('span', { class: 'codes' }, `kode ${side.code}`)),
+            ...(side.n ? cyc.map((i) => valCell(side, i)) : [el('td', { colspan: nMax, class: 'muted wrap' }, side.note || 'tidak ada data')]),
+            diffCell(side));
+        tr.classList.add('clickable');
+        tr.addEventListener('click', () => openCodePopup(t, side.code));
+        return tr;
+    };
+    const crossTxt = !w.W2.n ? 'belum bisa dihitung — Weight 2 log 3 belum ada data serial (program kamera)' : !w.W1.n ? 'belum bisa dihitung — Weight 1 log 3 tidak ada data' : null;
+    const cross = el('tr', { class: 'w-cross' }, el('th', {}, 'Selisih W2 − W1', el('span', { class: 'codes' }, 'kode 23 − kode 13')),
+        ...(crossTxt ? [el('td', { colspan: nMax + 1, class: 'wrap' }, el('span', { class: 'qchip q-none' }, 'Bahan analisa'), ` ${crossTxt}.`)]
+            : [...cyc.map((i) => {
+                const x = w.cross[i];
+                if (!x) return el('td', {}, '–');
+                return x.state === 'ok'
+                    ? el('td', {}, `${num(x.w2)} − ${num(x.w1)} = `, el('b', {}, signed(x.diff)), x.abnormal ? el('span', { class: 'cb-warn' }, ' tidak wajar') : null)
+                    : el('td', {}, el('span', { class: 'qchip q-yellow' }, 'HOLD'), ' bahan analisa');
+            }), el('td', { class: 'note wrap' }, w.hold ? `${w.hold} cycle di-HOLD: jumlah cycle Weight 1 & Weight 2 tidak sama.` : 'Selalu Weight 2 dikurangi Weight 1, cycle yang sama.')]));
+    const tbl = el('table', { class: 'tbl wtbl' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Timbangan final (log 3)'), ...cyc.map((i) => el('th', {}, `Cycle ${i + 1}`)), el('th', {}, 'Selisih antar cycle (log yang sama)'))),
+        el('tbody', {}, row(w.W1), row(w.W2), cross));
+    return el('div', { class: `wpanel${compact ? ' compact' : ''}` },
+        el('div', { class: 'pop-sec' }, 'Selisih timbangan final — Weight 1 log 3 & Weight 2 log 3 (Completed)'),
+        el('div', { class: 'table-wrap' }, tbl),
+        compact ? null : el('ul', { class: 'resume-list' }, w.lines.map((l) => el('li', {}, l))));
 }
 
 /* ------------------------------------------------------------------ tabel tracking (bagian 02 & 03) */
@@ -258,7 +309,8 @@ export function buildTrackingTable(d, { positions, onSerial, startNo = 1 }) {
     const multi = d.all_dates || (d.summary?.dates ?? 1) > 1;
     const thead = el('thead', {},
         el('tr', {}, ...['#', ...(multi ? ['Tanggal QR'] : []), 'DC code', 'Serial', 'Shift', 'Masuk', 'Status', 'Log mesin'].map((h) => el('th', {}, h)),
-            ...positions.map((p) => el('th', {}, p.name, el('span', { class: 'codes' }, `kode ${p.base}–${p.base + 3}`)))));
+            ...positions.map((p) => el('th', {}, p.name, el('span', { class: 'codes' }, `kode ${p.base}–${p.base + 3}`))),
+            el('th', {}, 'Selisih timbangan', el('span', { class: 'codes' }, 'log 3 · W1, W2, W2 − W1'))));
     const tbody = el('tbody', {});
     d.rows.forEach((r, i) => {
         for (let n = 0; n < 4; n++) {
@@ -291,10 +343,11 @@ export function buildTrackingTable(d, { positions, onSerial, startNo = 1 }) {
                 }
                 tr.append(td);
             }
+            if (n === 0) tr.append(el('td', { rowspan: 4, class: 'wcell' }, r.weight ? r.weight.split('\n').map((l) => el('div', { class: /HOLD/.test(l) ? 'w-hold' : '' }, l)) : '–'));
             tbody.append(tr);
         }
     });
-    if (!d.rows.length) tbody.append(el('tr', {}, el('td', { colspan: 8 + positions.length, class: 'tbl-empty' }, 'Tidak ada data untuk filter ini.')));
+    if (!d.rows.length) tbody.append(el('tr', {}, el('td', { colspan: 9 + positions.length, class: 'tbl-empty' }, 'Tidak ada data untuk filter ini.')));
     return el('table', { class: 'tbl trk' }, thead, tbody);
 }
 

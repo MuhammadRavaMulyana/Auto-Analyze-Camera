@@ -244,7 +244,7 @@ class TraceService
             'flow' => $flow,
             'codes' => array_values($codes),
             'alerts' => $alerts,
-            'analysis' => ['positions' => $analysis['positions'], 'between' => $analysis['between'], 'overall' => $analysis['overall']],
+            'analysis' => ['positions' => $analysis['positions'], 'between' => $analysis['between'], 'weights' => $analysis['weights'], 'overall' => $analysis['overall']],
             'summary' => $found ? $this->sentence($serial, $date, $dcs, $flow, $reached, $ok) : null,
             'other_dates' => $found ? [] : $this->search($serial),
         ];
@@ -589,6 +589,7 @@ class TraceService
                 'last_at' => $r->last_at, 'last_pos' => (int) $r->last_pos, 'repeats' => (int) $r->repeats, 'ng' => (int) $r->ng,
                 'cells' => $cells, 'quality' => $quality, 'overall' => $a['overall']['quality'] ?? 'none',
                 'verdict' => $a['overall']['verdict'] ?? null, 'resume' => $a['overall']['text'] ?? null,
+                'weight' => $a['weights']['short'] ?? '',
                 'analysis' => $a];
         })->all();
     }

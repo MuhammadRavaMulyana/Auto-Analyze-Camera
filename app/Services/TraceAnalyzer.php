@@ -24,6 +24,9 @@ class TraceAnalyzer
     /** nilai >= ini dianggap tidak wajar (mendekati batas 16-bit 65535: error / overflow sensor) */
     private const ABNORMAL = 65000;
 
+    /** timbangan final (log 3 / Completed) yang diselisihkan: antar cycle & Weight 2 − Weight 1 */
+    public const WEIGHT_FINAL = ['W1' => 13, 'W2' => 23];
+
     public function __construct(private TraceService $trace) {}
 
     /**
@@ -71,9 +74,10 @@ class TraceAnalyzer
         }
 
         $between = $this->between($pos);
-        $overall = $this->overall($codes, $pos, $between);
+        $weights = $this->weights($codes);
+        $overall = $this->overall($codes, $pos, $between, $weights);
 
-        return ['codes' => $codes, 'positions' => $pos, 'between' => $between, 'overall' => $overall];
+        return ['codes' => $codes, 'positions' => $pos, 'between' => $between, 'weights' => $weights, 'overall' => $overall];
     }
 
     // ================================================================ kode
@@ -277,8 +281,118 @@ class TraceAnalyzer
         ];
     }
 
+    // ================================================================ selisih timbangan log 3
+    /**
+     * Timbangan final Weight 1 log 3 (kode 13) & Weight 2 log 3 (kode 23):
+     *  - dalam 1 log : cycle n − cycle n-1 (2 cycle -> c2−c1; 3 cycle -> c2−c1 & c3−c2)
+     *  - antar weight: Weight 2 cycle n − Weight 1 cycle n (selalu W2 dikurangi W1)
+     *  - jumlah cycle tidak sama (mis. W1 2 cycle, W2 1 cycle) -> cycle yang tidak berpasangan di-HOLD (bahan analisa)
+     *  - W2 log 3 tanpa serial (program kamera) -> selisih antar weight belum bisa dihitung
+     */
+    private function weights(array $codes): array
+    {
+        $side = [];
+        foreach (self::WEIGHT_FINAL as $key => $code) {
+            $c = $codes[$code] ?? null;
+            $cycles = [];
+            foreach ($c['events'] ?? [] as $e) {
+                if ($e['value'] !== null) {
+                    $cycles[] = ['cycle' => count($cycles) + 1, 'time' => $e['time'], 'at' => $e['at'], 'value' => $e['value'],
+                        'lower' => $e['lower'], 'upper' => $e['upper'], 'judgement' => $e['judgement'], 'abnormal' => $e['abnormal']];
+                }
+            }
+            $diffs = [];
+            for ($i = 1; $i < count($cycles); $i++) {
+                $a = $cycles[$i - 1];
+                $b = $cycles[$i];
+                $diffs[] = ['from' => $a['cycle'], 'to' => $b['cycle'], 'a' => $a['value'], 'b' => $b['value'],
+                    'diff' => $b['value'] - $a['value'], 'abnormal' => $a['abnormal'] || $b['abnormal']];
+            }
+            $side[$key] = [
+                'key' => $key, 'code' => $code, 'pos' => $c['pos'] ?? $key, 'log_label' => $c['log_label'] ?? 'Completed',
+                'name' => ($key === 'W1' ? 'Weight 1' : 'Weight 2').' log 3', 'n' => count($cycles),
+                'cycles' => $cycles, 'diffs' => $diffs,
+                'note' => $cycles ? null : ($c && $c['n'] ? 'Log ini tidak punya nilai timbangan.' : ($c['explain'] ?? 'Tidak ada catatan.')),
+            ];
+        }
+        $w1 = $side['W1'];
+        $w2 = $side['W2'];
+        $cross = [];
+        for ($i = 0; $i < max($w1['n'], $w2['n']); $i++) {
+            $a = $w1['cycles'][$i] ?? null;
+            $b = $w2['cycles'][$i] ?? null;
+            if ($a && $b) {
+                $state = 'ok';
+            } elseif (! $w2['n']) {
+                $state = 'no_w2';
+            } elseif (! $w1['n']) {
+                $state = 'no_w1';
+            } else {
+                $state = 'hold';
+            }
+            $cross[] = ['cycle' => $i + 1, 'w1' => $a['value'] ?? null, 'w2' => $b['value'] ?? null,
+                'diff' => $a && $b ? $b['value'] - $a['value'] : null, 'state' => $state,
+                'abnormal' => ($a['abnormal'] ?? false) || ($b['abnormal'] ?? false)];
+        }
+
+        // kalimat resume
+        $lines = [];
+        if ($w1['n'] || $w2['n']) {
+            foreach ([$w1, $w2] as $w) {
+                $lines[] = $this->weightSentence($w);
+            }
+            if (! $w2['n']) {
+                $lines[] = 'Selisih antar weight (Weight 2 log 3 − Weight 1 log 3): belum bisa dihitung — '
+                    .'Weight 2 log 3 belum punya data serial (program kamera tidak mengeluarkan serial number). Bahan analisa.';
+            } elseif (! $w1['n']) {
+                $lines[] = 'Selisih antar weight (Weight 2 log 3 − Weight 1 log 3): belum bisa dihitung — Weight 1 log 3 tidak punya data serial ini.';
+            } else {
+                $parts = array_map(fn ($x) => $x['state'] === 'ok'
+                    ? "cycle {$x['cycle']}: {$this->num($x['w2'])} − {$this->num($x['w1'])} = {$this->signed($x['diff'])}".($x['abnormal'] ? ' (melibatkan nilai tidak wajar)' : '')
+                    : "cycle {$x['cycle']}: ".($x['w1'] !== null ? "Weight 1 = {$this->num($x['w1'])}, Weight 2 tidak ada cycle {$x['cycle']}" : "Weight 2 = {$this->num($x['w2'])}, Weight 1 tidak ada cycle {$x['cycle']}")
+                        .' → di-HOLD, bahan analisa', $cross);
+                $lines[] = 'Selisih antar weight (Weight 2 log 3 − Weight 1 log 3): '.implode('; ', $parts).'.';
+            }
+        }
+
+        // versi singkat untuk kolom tabel tracking / Excel
+        $short = [];
+        foreach ([$w1, $w2] as $w) {
+            $short[] = ($w['key'] === 'W1' ? 'W1' : 'W2').' log3: '.(! $w['n']
+                ? ($w['key'] === 'W2' ? 'tanpa serial' : '–')
+                : implode(' → ', array_map(fn ($c) => $this->num($c['value']), $w['cycles']))
+                    .($w['diffs'] ? ' ('.implode(', ', array_map(fn ($d) => "c{$d['to']}−c{$d['from']} {$this->signed($d['diff'])}", $w['diffs'])).')' : ''));
+        }
+        $short[] = 'W2−W1: '.(! $cross || ! $w2['n'] || ! $w1['n'] ? 'belum bisa dihitung'
+            : implode(', ', array_map(fn ($x) => "c{$x['cycle']} ".($x['state'] === 'ok' ? $this->signed($x['diff']) : 'HOLD'), $cross)));
+
+        return ['W1' => $w1, 'W2' => $w2, 'cross' => $cross, 'lines' => $lines,
+            'short' => ($w1['n'] || $w2['n']) ? implode("\n", $short) : '',
+            'hold' => count(array_filter($cross, fn ($x) => $x['state'] === 'hold'))];
+    }
+
+    private function weightSentence(array $w): string
+    {
+        $t = "Timbangan {$w['name']} (kode {$w['code']}): ";
+        if (! $w['n']) {
+            return $t.'tidak ada data — '.rtrim((string) $w['note'], '.').'.';
+        }
+        $t .= implode(', ', array_map(fn ($c) => "cycle {$c['cycle']} = {$this->num($c['value'])}".($c['judgement'] ? " {$c['judgement']}" : ''), $w['cycles']));
+        if (! $w['diffs']) {
+            return $t.' (1 cycle, tidak ada selisih antar cycle).';
+        }
+
+        return $t.' → selisih '.implode(', ', array_map(fn ($d) => "cycle {$d['to']} − cycle {$d['from']} = {$this->signed($d['diff'])}"
+            .($d['abnormal'] ? ' (melibatkan nilai tidak wajar)' : ''), $w['diffs'])).'.';
+    }
+
+    private function signed(?float $v): string
+    {
+        return $v === null ? '-' : ($v > 0 ? '+' : ($v < 0 ? '−' : '')).$this->num(abs($v));
+    }
+
     // ================================================================ kesimpulan
-    private function overall(array $codes, array $pos, array $between): array
+    private function overall(array $codes, array $pos, array $between, array $weights = ['lines' => []]): array
     {
         $quality = 'none';
         foreach ($codes as $c) {
@@ -324,6 +438,7 @@ class TraceAnalyzer
                 $lines[] = "Kode {$c['code']} {$c['measure_label']}: {$vals} dalam batas ".$this->limits($c['events'][0]).' (OK).';
             }
         }
+        array_push($lines, ...$weights['lines']);
         if ($between['steps']) {
             $lines[] = 'Antar pos: '.implode('; ', array_map(fn ($s) => "{$s['from_name']}→{$s['to_name']} ".($s['negative'] ? 'tumpang tindih '.self::dur(-$s['gap']) : self::dur($s['gap'])), $between['steps']))
                 .'. Total perpindahan '.self::dur($between['transfer_total']).', total di dalam pos '.self::dur($between['dwell_total'])

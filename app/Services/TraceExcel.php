@@ -53,7 +53,7 @@ class TraceExcel
         $positions = $this->trace->positions();
         $cells = [[1, 1, $title, 'title'], [2, 1, 'Warna kotak: HIJAU = lewat 1x & nilai dalam batas · KUNING = diulang di log yang sama (hasil akhir OK) · MERAH = nilai NG lolos tanpa diulang · abu = tidak ada data', 'note']];
         $heads = array_merge(['No', 'Tanggal QR', 'DC code', 'Serial Number', 'Shift', 'Masuk', 'Log Mesin'],
-            array_map(fn ($p) => "{$p['name']}\nkode {$p['base']}-".($p['base'] + 3), $positions), ['Status', 'Resume (hasil analisa sistem)']);
+            array_map(fn ($p) => "{$p['name']}\nkode {$p['base']}-".($p['base'] + 3), $positions), ['Status', "Selisih timbangan log 3\n(W1, W2, W2 − W1)", 'Resume (hasil analisa sistem)']);
         foreach ($heads as $j => $h) {
             $cells[] = [3, $j + 1, $h, 'head'];
         }
@@ -70,7 +70,8 @@ class TraceExcel
                         [$r, 4, $row['serial'], 'cell_b'], [$r, 5, $row['shift'] ? "Shift {$row['shift']}" : '-', 'cell_c'],
                         [$r, 6, $row['first_at'] ? substr($row['first_at'], 11, 8) : '-', 'cell_c'],
                         [$r, $statusCol, self::VERDICT[$row['overall']] ?? '-', $row['overall'] ?? 'none'],
-                        [$r, $statusCol + 1, $row['resume'] ?? '', 'resume']);
+                        [$r, $statusCol + 1, ($row['weight'] ?? '') ?: '-', 'resume'],
+                        [$r, $statusCol + 2, $row['resume'] ?? '', 'resume']);
                 }
                 $cells[] = [$r + $ln, 7, self::LOGS[$ln], 'label'];
                 foreach ($positions as $k => $p) {
@@ -79,16 +80,16 @@ class TraceExcel
                     $cells[] = [$r + $ln, 8 + $k, $c ? $this->cellText($c) : '', $c && $c['n'] ? $c['quality'] : 'none'];
                 }
             }
-            foreach ([1, 2, 3, 4, 5, 6, $statusCol, $statusCol + 1] as $col) {
+            foreach ([1, 2, 3, 4, 5, 6, $statusCol, $statusCol + 1, $statusCol + 2] as $col) {
                 $merges[] = [$r, $col, $r + 3, $col];
             }
             // tinggi baris: resume (merge 4 baris) & isi kotak jam
-            $need = self::lines($row['resume'] ?? '', 95) * 12.5 / 4;
+            $need = max(self::lines($row['resume'] ?? '', 95), self::lines($row['weight'] ?? '', 30)) * 12.5 / 4;
             for ($ln = 0; $ln < 4; $ln++) {
                 $cellLines = 1;
                 foreach ($positions as $p) {
                     $cc = $a['codes'][$p['base'] + $ln] ?? null;
-                    $cellLines = max($cellLines, count($cc['events'] ?? []) + (($cc['n'] ?? 0) > 1 ? 1 : 0));
+                    $cellLines = max($cellLines, $cc && $cc['n'] ? substr_count($this->cellText($cc), "\n") + 1 : 0);
                 }
                 $heights[(string) ($r + $ln)] = max(16, (int) ceil(max($need, $cellLines * 13)));
             }
@@ -97,7 +98,7 @@ class TraceExcel
 
         return [
             'title' => 'Tracking', 'freeze' => 'H4', 'landscape' => true,
-            'widths' => array_merge([5, 11, 8, 10, 8, 9, 17], array_fill(0, $nPos, 20), [10, 70]),
+            'widths' => array_merge([5, 11, 8, 10, 8, 9, 17], array_fill(0, $nPos, 20), [10, 30, 70]),
             'cells' => $cells, 'merges' => $merges, 'heights' => $heights,
         ];
     }
@@ -118,6 +119,13 @@ class TraceExcel
         }, $c['events']);
         if ($c['n'] > 1) {
             $lines[] = "{$c['n']}x · jeda ".TraceAnalyzer::dur($c['total_gap']);
+            if (in_array($c['code'], TraceAnalyzer::WEIGHT_FINAL, true)) {
+                $vals = array_values(array_filter(array_column($c['events'], 'value'), fn ($v) => $v !== null));
+                for ($i = 1; $i < count($vals); $i++) {
+                    $d = $vals[$i] - $vals[$i - 1];
+                    $lines[] = 'selisih c'.($i + 1).'−c'.$i.' = '.($d > 0 ? '+' : ($d < 0 ? '−' : '')).$this->num(abs($d));
+                }
+            }
         }
 
         return implode("\n", $lines);
@@ -167,7 +175,7 @@ class TraceExcel
             $maxLines = 2;
             foreach ($positions as $p) {
                 $cc = $a['codes'][$p['base'] + $ln] ?? null;
-                $maxLines = max($maxLines, 1 + count($cc['events'] ?? []) + (($cc['n'] ?? 0) > 1 ? 1 : 0));
+                $maxLines = max($maxLines, 1 + ($cc && $cc['n'] ? substr_count($this->cellText($cc), "\n") + 1 : 0));
             }
             $heights[(string) $r] = $maxLines * 13;
             foreach ($positions as $k => $p) {

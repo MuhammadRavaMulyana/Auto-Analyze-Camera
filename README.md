@@ -187,6 +187,13 @@ Cycle di 1 pos dihitung ulang setiap kali log yang sama muncul lagi (urutan log 
 1 detik sesudah log3). Selisih yang dihitung: antar cycle di 1 log (klik kotak kode), antar log di 1 pos (klik kotak
 pos), antar pos (tombol *Selisih antar pos & resume lengkap*). Nilai ≥ 65000 ditandai tidak wajar (error/overflow).
 
+**Selisih timbangan final (log 3 / Completed)** — `TraceAnalyzer::weights()`: Weight 1 log 3 (kode 13) & Weight 2 log 3
+(kode 23). Dalam 1 log: cycle n − cycle n-1 (2 cycle → c2−c1; 3 cycle → c2−c1 & c3−c2). Antar weight: selalu
+**Weight 2 cycle n − Weight 1 cycle n**. Bila jumlah cycle tidak sama (mis. W1 2 cycle, W2 1 cycle) cycle yang tidak
+berpasangan ditandai **HOLD** (bahan analisa). W2 log 3 saat ini tanpa serial (program kamera), jadi W2 − W1 tertulis
+"belum bisa dihitung" sampai datanya ada. Tampil di panel bawah alur tracing, pop-up kode 13/23, pop-up antar pos,
+kolom *Selisih timbangan* di tabel Data Logging & Excel, dan resume checksheet.
+
 **Status log di mesin** (`stations.json` → `availability`): kode 21 = sedang diperbaiki di mesin; kode 50–53 =
 Empty Weight belum aktif; kode 23 & 33 = program tidak mengeluarkan serial (by design). Ditampilkan sebagai catatan,
 bukan peringatan data hilang.

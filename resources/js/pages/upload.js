@@ -5,7 +5,7 @@ import { fmtBytes, fmtDT, fmtInt } from '../lib/format.js';
 import { closeModal, confirmDialog, openModal, toast } from '../lib/ui.js';
 import { initChecksheet } from './checksheet.js';
 import { downloadFile } from './download.js';
-import { buildTrackingTable, notFoundNote, openBetweenPopup, qLegend, renderFlow } from './trace-view.js';
+import { buildTrackingTable, notFoundNote, openBetweenPopup, qLegend, renderFlow, weightPanel } from './trace-view.js';
 
 const ALLOWED = ['csv', 'txt', 'xlsx', 'xlsm'];
 const CHUNK_FILES = 15;
@@ -518,6 +518,8 @@ async function renderTrace(t) {
                 el('b', {}, 'arahkan kursor ke kotak untuk ringkasan, klik untuk detail')),
             betweenBtn),
         qLegend());
+    // selisih timbangan final W1 log 3 & W2 log 3 (antar cycle & W2 − W1)
+    append(box, [weightPanel(t)]);
     // penjelasan & peringatan (status log mesin yang sudah diketahui dipisah, tidak mengganggu)
     const real = t.alerts.filter((a) => !a.known);
     const known = t.alerts.filter((a) => a.known);
