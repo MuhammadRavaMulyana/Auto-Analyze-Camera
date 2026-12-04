@@ -1,6 +1,30 @@
 {{-- Analisa Kamera: grafik per tool (PROG NO 38). Data: public/data/prog38.csv atau public/data/prog38.json --}}
-<section class="akt" id="aktRoot" data-csv="{{ asset('data/prog38.csv') }}" data-json="{{ asset('data/prog38.json') }}" data-base="{{ asset('data') }}">
+<section class="akt" id="aktRoot" data-csv="{{ asset('data/prog38.csv') }}" data-json="{{ asset('data/prog38.json') }}" data-base="{{ asset('data') }}" data-list="{{ url('analisa-kamera/datasets') }}" data-csrf="{{ csrf_token() }}">
 @verbatim
+    <div class="akt-up" id="aktUp">
+        <div class="akt-up-head"><span class="akt-up-no">UP</span><span class="akt-up-ttl">UPLOAD CSV</span><span class="akt-up-line"></span></div>
+        <div class="akt-up-grid">
+            <div class="akt-up-drop" id="aktUpDrop">
+                <div class="akt-up-ico"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg></div>
+                <div class="akt-up-h">Tarik &amp; lepas folder atau file CSV di sini</div>
+                <div class="akt-up-s">Bisa folder, beberapa file sekaligus (Ctrl + A), atau satu file. File diproses <b>satu per satu</b>, bukan sekaligus.</div>
+                <div class="akt-up-btns">
+                    <button type="button" class="akt-up-b is-blue" id="aktUpDirBtn">Pilih folder</button>
+                    <button type="button" class="akt-up-b" id="aktUpFileBtn">Pilih file</button>
+                </div>
+                <div class="akt-up-chips"><span>.csv</span><span>.txt</span></div>
+                <div class="akt-up-n">Angka AI diubah otomatis ke bilangan bulat <b>32 bit</b>, file di-rename otomatis dari <b>no program + tanggal isi CSV</b>, lalu <b>disimpan di server</b> dan langsung masuk dropdown tanggal produksi dan dropdown data di samping Grafik per Tool. Tetap ada walau halaman di-refresh.</div>
+            </div>
+            <div class="akt-up-side">
+                <div class="akt-up-sico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg></div>
+                <div class="akt-up-sh">Ringkasan upload</div>
+                <div id="aktUpSum"></div>
+            </div>
+        </div>
+        <input type="file" id="aktUpFiles" accept=".csv,.txt" multiple hidden>
+        <input type="file" id="aktUpDir" webkitdirectory multiple hidden>
+    </div>
+
     <div class="akt-head">
         <div>
             <h2 class="akt-title">Grafik per Tool</h2>
@@ -130,6 +154,41 @@
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") !important;
     background-repeat:no-repeat !important;background-position:right 12px center !important}
 #aktDates select.akt-date-select option{background-color:#000;color:#fff}
+/* ===== Upload CSV (otomatis 32 bit, disimpan di server) ===== */
+.akt-up{margin-bottom:18px}
+.akt-up-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.akt-up-no{width:36px;height:36px;border-radius:50%;background:#05080c;border:1px solid #26313d;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+.akt-up-ttl{font-size:15px;font-weight:800;letter-spacing:4px}
+.akt-up-line{flex:1;height:1px;background:var(--akt-line)}
+.akt-up-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}
+.akt-up-drop{border:2px dashed #3a4a5c;border-radius:20px;padding:28px 20px;text-align:center;background:radial-gradient(ellipse at 50% 0,#1d1a14 0,#0e141b 55%)}
+.akt-up-drop.is-over{border-color:var(--akt-accent);background:#10202b}
+.akt-up-ico{width:112px;height:112px;margin:0 auto 14px;border-radius:24px;border:1px solid #5a4320;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,#3a2a0e,#1a1408)}
+.akt-up-h{font-size:21px;font-weight:800;margin-bottom:6px}
+.akt-up-s{font-size:13px;margin-bottom:14px}
+.akt-up-btns{display:flex;justify-content:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.akt-up-b{border:1px solid #2c3845;background:#131b24;color:#e6edf3;border-radius:10px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
+.akt-up-b.is-blue{background:#2457d6;border-color:#2457d6}
+.akt-up-chips{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
+.akt-up-chips span{background:#131b24;border:1px solid #26313d;border-radius:999px;padding:3px 12px;font-size:11px;font-weight:700}
+.akt-up-n{font-size:12px;color:#c9d3dd;max-width:760px;margin:0 auto}
+.akt-up-side{border:1px solid var(--akt-line);border-radius:20px;padding:20px;background:#0f161e;text-align:center;max-height:420px;overflow:auto}
+.akt-up-sico{width:84px;height:84px;margin:0 auto 12px;border-radius:20px;background:#1a222c;border:1px solid #2c3845;display:flex;align-items:center;justify-content:center}
+.akt-up-sh{font-size:17px;font-weight:800;margin-bottom:8px}
+.akt-up-ph{font-size:12px;line-height:1.5}
+.akt-up-stat{font-size:12px;color:var(--akt-mute);margin-bottom:8px}
+.akt-up-sec{font-size:11px;font-weight:800;letter-spacing:.8px;color:var(--akt-mute);text-transform:uppercase;text-align:left;margin:12px 0 6px}
+.akt-up-list{text-align:left;display:flex;flex-direction:column;gap:8px}
+.akt-up-it{background:#131b24;border:1px solid #26313d;border-radius:10px;padding:8px 10px;font-size:12px}
+.akt-up-it b{word-break:break-all}
+.akt-up-it small{display:block;color:var(--akt-mute);margin-top:3px;line-height:1.4}
+.akt-up-it a,.akt-up-it button{color:var(--akt-accent);font-size:12px;font-weight:700;background:none;border:0;padding:0;margin-right:10px;cursor:pointer;text-decoration:none;font-family:inherit}
+.akt-up-bd{float:right;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;background:#26313d}
+.akt-up-bd.s-mengubah{background:#fbbf24;color:#1b1300}
+.akt-up-bd.s-menyimpan{background:#38bdf8;color:#04121c}
+.akt-up-bd.s-selesai{background:#22c55e;color:#04120a}
+.akt-up-bd.s-gagal{background:#ff6b6b;color:#240606}
+@media (max-width:900px){.akt-up-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 
 <script>
@@ -879,7 +938,7 @@
         for (var i = 0; i < DATASETS.length; i++) { if (datesOf(i)[curDate] && progOf(i) === curProg) { curDS = i; break; } }
         buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
     }
-    var progBtns = [], onCls = ['is-on'];
+    var progBtns = [], onCls = ['is-on'], progGroupEl = null;
     var topPlaced = false;
     function markProg() {
         progBtns.forEach(function (x) {
@@ -897,10 +956,15 @@
     // Tombol PROG NO dipasang di bar filter atas (di sebelah Periode) dengan meniru tampilan tombol Periode.
     // Kalau bar filter atas tidak ditemukan, tombol tetap muncul di bagian Grafik per Tool.
     function buildProgChips() {
-        if (progBtns.length) { markProg(); return; }
         var ps = [];
         DATASETS.forEach(function (d) { var p = d.prog || '38'; if (ps.indexOf(p) < 0) ps.push(p); });
         ps.sort();
+        if (progBtns.length) {
+            if (progBtns.map(function (x) { return x.p; }).join('|') === ps.join('|')) { markProg(); return; }
+            // ada PROG baru (atau PROG hilang) setelah upload/hapus: bangun ulang tombolnya
+            if (progGroupEl && progGroupEl.parentNode) progGroupEl.parentNode.removeChild(progGroupEl);
+            progGroupEl = null; progBtns = []; topPlaced = false; onCls = ['is-on'];
+        }
         var scope = document.getElementById('f-scope'), wrap = scope && scope.parentNode, placed = false;
         if (scope && wrap && wrap.children.length > 1 && scope.querySelector('button')) {
             try {
@@ -924,7 +988,7 @@
                     gs.appendChild(b); progBtns.push({b:b, p:p});
                 });
                 if (lab) lab.textContent = 'PROG NO';
-                wrap.parentNode.insertBefore(g, wrap);
+                wrap.parentNode.insertBefore(g, wrap); progGroupEl = g;
                 if (act.length) onCls = act;
                 placed = true; topPlaced = true;
             } catch (e) { progBtns = []; }
@@ -997,7 +1061,7 @@
         }
         info.hidden = false;
         build(rows);
-        info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v24';
+        info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v26';
         updateSummary(rows, ds);   // dihitung sebelum grafik digambar ulang supaya penanda NG ikut tampil
         applyFilter();
     }
@@ -1261,15 +1325,241 @@
         rank();
     };
 
+    // ===== UPLOAD CSV: diubah ke 32 bit di browser, diproses satu per satu, lalu DISIMPAN di server (public/data + datasets.json) =====
+    var UQ = [], upBusy = false, upId = 0, upSkipped = 0, upReady = false;
+    var upSum = document.getElementById('aktUpSum'), upDrop = document.getElementById('aktUpDrop');
+    var upFiles = document.getElementById('aktUpFiles'), upDir = document.getElementById('aktUpDir');
+    var URL_LIST = ROOT_EL.getAttribute('data-list'), CSRF = ROOT_EL.getAttribute('data-csrf');
+    function upTick(ms) { return new Promise(function (r) { setTimeout(r, ms || 30); }); }
+    // daftar file yang sudah tersimpan di server → masuk DATASETS (muncul di dropdown)
+    function fetchManifest() {
+        return fetch(URL_LIST, {cache:'no-store', credentials:'same-origin', headers:{'Accept':'application/json'}}).then(function (res) {
+            return res.ok ? res.json() : [];
+        }).then(function (rows) {
+            (Array.isArray(rows) ? rows : []).forEach(function (m) {
+                var p = String(m.prog);
+                if (!m.csv || DATASETS.some(function (d) { return d.csv === m.csv && d.prog === p; })) return;
+                DATASETS.push({label:m.label || m.csv, csv:m.csv, prog:p, saved:true});
+            });
+        }).catch(function () {});
+    }
+    function serverCall(method, body) {
+        var h = {'X-CSRF-TOKEN':CSRF, 'Accept':'application/json'}, o = {method:method, headers:h, credentials:'same-origin'};
+        if (body instanceof FormData) o.body = body; else if (body) { h['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+        return fetch(URL_LIST, o).then(function (res) {
+            return res.text().then(function (t) {
+                var j = null; try { j = JSON.parse(t); } catch (e) {}
+                if (!res.ok) {
+                    var m = j && (j.message || (j.errors && (function () { var k = Object.keys(j.errors)[0]; return k && j.errors[k][0]; })())) || ('HTTP ' + res.status);
+                    if (res.status === 404) m = 'route upload belum dipasang di server (HTTP 404)';
+                    if (res.status === 419) m = 'sesi / CSRF kedaluwarsa, muat ulang halaman (HTTP 419)';
+                    if (res.status === 413) m = 'file terlalu besar untuk server (HTTP 413), naikkan upload_max_filesize / post_max_size';
+                    throw new Error(m);
+                }
+                return j;
+            });
+        });
+    }
+    // Angka yang tersimpan sebagai float kecil (mis. 1.401298E-43) dibaca ulang bit-nya sebagai integer 32 bit (= 100).
+    function to32(text) {
+        var lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(function (l) { return l.replace(/["\s,;]/g, '') !== ''; });
+        if (lines.length < 2) return {text:text, rows:0, changed:0, sample:''};
+        var sep = (lines[0].split(';').length > lines[0].split(',').length) ? ';' : ',';
+        var unq = function (s) { return s.trim().replace(/^"(.*)"$/, '$1').trim(); };
+        var wIdx = [], changed = 0, sample = '';
+        lines[0].split(sep).forEach(function (h, i) { if (isW(unq(h))) wIdx.push(i); });
+        var out = lines.map(function (l, li) {
+            if (!li) return l;
+            var c = l.split(sep);
+            wIdx.forEach(function (i) {
+                if (c[i] === undefined) return;
+                var raw = unq(c[i]), n = parseFloat(raw);
+                if (!isNaN(n) && n !== 0 && Math.abs(n) < 1e-30) { c[i] = String(f32AsInt(n)); changed++; if (!sample) sample = raw + ' → ' + c[i]; }
+            });
+            return c.join(sep);
+        });
+        return {text:out.join('\r\n'), rows:lines.length - 1, changed:changed, sample:sample};
+    }
+    function upShow(r) {   // tampilkan data file yang baru selesai di grafik
+        curProg = r.p; calcDates();
+        curDate = Object.keys(r.dates).sort().reverse()[0]; curDS = r.idx;
+        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
+    }
+    var BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    function shortDate(iso) { var q = iso.split('-'); return (+q[2]) + ' ' + BLN[+q[1] - 1] + ' ' + q[0]; }
+    async function upProcess(it) {
+        var text = await it.file.text(), conv = to32(text);
+        if (!conv.rows) throw new Error('file kosong atau tidak punya baris data');
+        var raw = parseCSV(conv.text), ps = [], seen = {};
+        if (!raw.length || !Object.keys(raw[0]).some(isW)) throw new Error('kolom W-register (W0016, dst) tidak ditemukan');
+        raw.forEach(function (r) {
+            var v = pick(r, ['progno', 'prog', 'program', 'noprogram', 'programno']);
+            if (v === undefined || v === null || v === '') return;
+            var p = isNaN(parseFloat(v)) ? String(v).trim() : String(parseFloat(v));
+            if (!seen[p]) { seen[p] = 1; ps.push(p); }
+        });
+        var noProg = !ps.length; if (noProg) ps = [curProg];
+        var plan = ps.map(function (p) {
+            var rows = normalize(raw, p);
+            if (!rows.length) throw new Error('tidak ada baris data untuk PROG NO ' + p);
+            annotate(rows, {});
+            var dts = {}, cal = {};
+            rows.forEach(function (r) {
+                if (r._d) dts[r._d] = (dts[r._d] || 0) + 1;
+                var m = /(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/.exec(r.t);
+                if (m) cal[m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2)] = 1;
+            });
+            if (!Object.keys(dts).length) throw new Error('kolom tanggal (DATE) tidak ditemukan');
+            var ck = Object.keys(cal).sort(); if (!ck.length) ck = Object.keys(dts).sort();
+            return {p:p, rows:rows, dts:dts, ck:ck};
+        });
+        var allD = {}, allC = {};
+        plan.forEach(function (pl) {
+            Object.keys(pl.dts).forEach(function (d) { allD[d] = (allD[d] || 0) + pl.dts[d]; });
+            pl.ck.forEach(function (c) { allC[c] = 1; });
+        });
+        var cks = Object.keys(allC).sort();
+        // nama baru otomatis dari no program + tanggal isi CSV
+        var out = 'PROG' + ps.join('-') + '_' + cks[0] + (cks.length > 1 ? '_' + cks[cks.length - 1] : '') + '_32bit.csv';
+        plan.forEach(function (pl) {   // nama di dropdown, mis. "1 Des 2026 (38)"
+            var base = (pl.ck.length === 1 ? shortDate(pl.ck[0]) : shortDate(pl.ck[0]) + ' – ' + shortDate(pl.ck[pl.ck.length - 1])) + ' (' + pl.p + ')';
+            var label = base, k = 1;
+            while (DATASETS.some(function (d) { return !(d.csv === out && d.prog === pl.p) && d.label === label; })) label = base + ' · ' + (++k);
+            pl.label = label;
+        });
+        // simpan ke server (file 32 bit + daftar dropdown)
+        it.status = 'menyimpan'; upRender(); await upTick();
+        var fd = new FormData();
+        fd.append('file', new Blob([conv.text], {type:'text/csv;charset=utf-8'}), out);
+        fd.append('meta', JSON.stringify(plan.map(function (pl) { return {prog:pl.p, label:pl.label}; })));
+        await serverCall('POST', fd);
+        // daftarkan ke grafik (file yang sama diunggah ulang = ditimpa)
+        for (var i = DATASETS.length - 1; i >= 0; i--) {
+            if (DATASETS[i].csv === out) { DATASETS.splice(i, 1); STORE.splice(i, 1); }
+        }
+        var last = null;
+        plan.forEach(function (pl) {
+            var idx = DATASETS.push({label:pl.label, csv:out, prog:pl.p, _src:out, saved:true}) - 1;
+            STORE[idx] = {rows:pl.rows, dates:pl.dts, layout:detectLayout(pl.rows)};
+            last = {idx:idx, p:pl.p, dates:pl.dts};
+        });
+        it.out = out;
+        it.info = NUM(conv.rows) + ' baris · PROG ' + ps.join('/') + (noProg ? ' (file tanpa kolom PROG, memakai PROG terpilih)' : '') + ' · ' +
+            (conv.changed ? NUM(conv.changed) + ' angka diubah ke 32 bit (contoh ' + conv.sample + ')' : 'sudah 32 bit, tidak ada angka yang diubah');
+        it.info2 = 'Disimpan sebagai ' + out + ' · Dropdown: ' + plan.map(function (pl) { return pl.label; }).join(', ') + ' · Tanggal produksi: ' +
+            Object.keys(allD).sort().map(function (d) { return dayLabel(d) + ' (' + NUM(allD[d]) + ' part)'; }).join(', ');
+        upShow(last);
+    }
+    async function upRun() {
+        if (upBusy) return; upBusy = true;
+        try {
+            while (!upReady) await upTick(200);
+            for (;;) {   // satu file selesai dulu, baru file berikutnya
+                var it = UQ.filter(function (x) { return x.status === 'menunggu'; })[0]; if (!it) break;
+                it.status = 'mengubah'; upRender(); await upTick();
+                try { await upProcess(it); it.status = 'selesai'; } catch (e) { it.status = 'gagal'; it.msg = e.message || String(e); }
+                upRender(); await upTick();
+            }
+        } finally { upBusy = false; upRender(); }
+    }
+    function upRender() {
+        var saved = {}, order = [];
+        DATASETS.forEach(function (d) { if (!d.saved) return; if (!saved[d.csv]) { saved[d.csv] = []; order.push(d.csv); } saved[d.csv].push(d.label); });
+        if (!UQ.length && !upSkipped && !order.length) { upSum.innerHTML = '<div class="akt-up-ph">Setelah file dipilih, di sini tampil status tiap file: menunggu, mengubah ke 32 bit, menyimpan, selesai, atau gagal. File yang sudah tersimpan juga terdaftar di sini.</div>'; return; }
+        var n = {menunggu:0, mengubah:0, menyimpan:0, selesai:0, gagal:0};
+        UQ.forEach(function (x) { n[x.status]++; });
+        var lab = {menunggu:'Menunggu', mengubah:'Mengubah ke 32 bit…', menyimpan:'Menyimpan…', selesai:'Selesai', gagal:'Gagal'}, h = '';
+        if (UQ.length) {
+            h += '<div class="akt-up-stat"><b>' + UQ.length + '</b> file · ' + n.selesai + ' selesai · ' + (n.mengubah + n.menyimpan) + ' diproses · ' + n.menunggu + ' menunggu · ' + n.gagal + ' gagal' +
+                (upSkipped ? ' · ' + upSkipped + ' dilewati (bukan .csv/.txt)' : '') + '</div><div class="akt-up-list">';
+            UQ.forEach(function (x) {
+                h += '<div class="akt-up-it"><span class="akt-up-bd s-' + x.status + '">' + lab[x.status] + '</span><b>' + esc(x.name) + '</b>' +
+                    (x.status === 'selesai' ? '<small>' + esc(x.info) + '</small><small>' + esc(x.info2) + '</small>' : '') +
+                    (x.status === 'gagal' ? '<small>' + esc(x.msg) + '</small><button type="button" data-retry="' + x.id + '">Ulangi</button>' : '') +
+                    (x.status === 'selesai' || x.status === 'gagal' ? '<button type="button" data-hide="' + x.id + '" style="color:#8b98a5">Sembunyikan</button>' : '') + '</div>';
+            });
+            h += '</div>';
+        }
+        if (order.length) {
+            h += '<div class="akt-up-sec">Tersimpan di server · ' + order.length + ' file</div><div class="akt-up-list">';
+            order.forEach(function (c) {
+                h += '<div class="akt-up-it"><b>' + esc(c) + '</b><small>' + esc(saved[c].join(', ')) + '</small>' +
+                    '<a href="' + esc(BASE + '/' + c) + '" download>⬇ Unduh</a>' +
+                    (upBusy ? '' : '<button type="button" data-delsrv="' + esc(c) + '" style="color:#ff6b6b">Hapus</button>') + '</div>';
+            });
+            h += '</div>';
+        }
+        upSum.innerHTML = h;
+    }
+    function afterRemove(cur) {   // pilih ulang data yang tampil setelah ada file dihapus
+        var keep = DATASETS.indexOf(cur);
+        if (keep >= 0) { curDS = keep; calcDates(); fillDateSelect(); fillDatasetSelect(); render(); return; }
+        curProg = pickProg(); calcDates();
+        var keys = Object.keys(ALL_DATES).sort().reverse();
+        if (!keys.length) { rendered = []; list.innerHTML = '<div class="akt-empty">Belum ada data. Unggah file CSV atau daftarkan di DATASETS.</div>'; fillDateSelect(); fillDatasetSelect(); return; }
+        curDate = keys[0];
+        for (var j = 0; j < DATASETS.length; j++) { if (datesOf(j)[curDate] && progOf(j) === curProg) { curDS = j; break; } }
+        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
+    }
+    async function upDeleteSaved(csv) {
+        if (!confirm('Hapus ' + csv + ' dari server? Grafik dari file ini ikut hilang.')) return;
+        try { await serverCall('DELETE', {csv:csv}); } catch (e) { alert('Gagal menghapus: ' + (e.message || e)); return; }
+        var cur = DATASETS[curDS];
+        for (var i = DATASETS.length - 1; i >= 0; i--) { if (DATASETS[i].saved && DATASETS[i].csv === csv) { DATASETS.splice(i, 1); STORE.splice(i, 1); } }
+        upRender(); afterRemove(cur);
+    }
+    function upAdd(files) {
+        [].slice.call(files).forEach(function (f) {
+            if (!/\.(csv|txt)$/i.test(f.name)) { upSkipped++; return; }
+            UQ.push({id:++upId, file:f, name:f.name, status:'menunggu'});
+        });
+        upRender(); upRun();
+    }
+    function upEntryFiles(entry, out) {   // telusuri folder yang di-drop
+        return new Promise(function (res) {
+            if (entry.isFile) { entry.file(function (f) { out.push(f); res(); }, res); return; }
+            var rd = entry.createReader(), all = [];
+            (function more() {
+                rd.readEntries(function (es) {
+                    if (es.length) { all = all.concat([].slice.call(es)); more(); }
+                    else Promise.all(all.map(function (e2) { return upEntryFiles(e2, out); })).then(res);
+                }, res);
+            })();
+        });
+    }
+    document.getElementById('aktUpFileBtn').addEventListener('click', function () { upFiles.click(); });
+    document.getElementById('aktUpDirBtn').addEventListener('click', function () { upDir.click(); });
+    [upFiles, upDir].forEach(function (inp) { inp.addEventListener('change', function () { upAdd(inp.files); inp.value = ''; }); });
+    ['dragenter', 'dragover'].forEach(function (ev) { upDrop.addEventListener(ev, function (e) { e.preventDefault(); upDrop.classList.add('is-over'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { upDrop.addEventListener(ev, function (e) { e.preventDefault(); upDrop.classList.remove('is-over'); }); });
+    upDrop.addEventListener('drop', function (e) {
+        var items = e.dataTransfer && e.dataTransfer.items, ents = [];
+        if (items && items.length && items[0].webkitGetAsEntry) {
+            for (var i = 0; i < items.length; i++) { var en = items[i].webkitGetAsEntry(); if (en) ents.push(en); }
+            var out = []; Promise.all(ents.map(function (en) { return upEntryFiles(en, out); })).then(function () { upAdd(out); });
+        } else if (e.dataTransfer) upAdd(e.dataTransfer.files);
+    });
+    upSum.addEventListener('click', function (e) {
+        var g = function (a) { return e.target.getAttribute && e.target.getAttribute(a); };
+        var r = g('data-retry');
+        if (r) { UQ.forEach(function (x) { if (x.id === +r) { x.status = 'menunggu'; x.msg = ''; } }); upRender(); upRun(); return; }
+        var hd = g('data-hide');
+        if (hd) { UQ = UQ.filter(function (x) { return x.id !== +hd; }); upRender(); return; }
+        var ds = g('data-delsrv');
+        if (ds) upDeleteSaved(ds);
+    });
+    upRender();
+
     // muat semua CSV sekali, lalu tentukan tanggal & data yang tampil
     info.hidden = false; info.textContent = 'Memuat semua data CSV…';
-    Promise.all(DATASETS.map(function (ds, i) {
+    fetchManifest().then(function () { return Promise.all(DATASETS.map(function (ds, i) {
         return load(ds).then(function (rows) {
             annotate(rows, ds);
             var dts = {}; rows.forEach(function (r) { if (r._d) dts[r._d] = (dts[r._d] || 0) + 1; });
             STORE[i] = {rows:rows, dates:dts, layout:detectLayout(rows)};
         }).catch(function (err) { STORE[i] = {err:err.message}; });
-    })).then(function () {
+    })); }).then(function () {
+        upReady = true; upRender();
         curProg = pickProg(); calcDates();
         var keys = Object.keys(ALL_DATES).sort().reverse();
         if (!keys.length) {

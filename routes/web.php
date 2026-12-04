@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AnalisaKameraDataController;
 use App\Http\Controllers\AnalysisController;
 use App\Http\Controllers\ChecksheetController;
 use App\Http\Controllers\DashboardController;
@@ -23,6 +24,11 @@ Route::get('/analysis', [AnalysisController::class, 'index'])->name('analysis');
 Route::get('/export', [ExportController::class, 'index'])->name('export');
 Route::get('/export/{export}/download', [ExportController::class, 'download'])->name('export.download');
 Route::get('/thresholds', [ThresholdController::class, 'index'])->name('thresholds');
+
+// ---------------------------------------------------------------- Analisa Kamera: upload CSV 32 bit (disimpan di public/data)
+Route::get('/analisa-kamera/datasets', [AnalisaKameraDataController::class, 'index'])->name('analisa-kamera.datasets');
+Route::post('/analisa-kamera/datasets', [AnalisaKameraDataController::class, 'store'])->name('analisa-kamera.datasets.store');
+Route::delete('/analisa-kamera/datasets', [AnalisaKameraDataController::class, 'destroy'])->name('analisa-kamera.datasets.destroy');
 
 // ---------------------------------------------------------------- JSON API (dipakai frontend)
 Route::prefix('api')->name('api.')->group(function () {
