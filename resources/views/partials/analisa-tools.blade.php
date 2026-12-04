@@ -154,7 +154,6 @@
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") !important;
     background-repeat:no-repeat !important;background-position:right 12px center !important}
 #aktDates select.akt-date-select option{background-color:#000;color:#fff}
-<<<<<<< HEAD
 /* ===== Upload CSV (otomatis 32 bit, disimpan di server) ===== */
 .akt-up{margin-bottom:18px}
 .akt-up-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
@@ -190,7 +189,6 @@
 .akt-up-bd.s-selesai{background:#22c55e;color:#04120a}
 .akt-up-bd.s-gagal{background:#ff6b6b;color:#240606}
 @media (max-width:900px){.akt-up-grid{grid-template-columns:minmax(0,1fr)}}
-=======
 
 /* ===== Zoom grafik (kiri) + foto tool (kanan) ===== */
 .akt-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,38vw,560px);gap:14px;align-items:stretch}
@@ -225,7 +223,6 @@
 .akt-jump button{border:1px solid var(--akt-red);background:#2a1519;color:#fff;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
 .akt-jump button:hover{background:#3a1c21}
 .akt-jump .jx{position:absolute;top:8px;right:8px;border:0;background:transparent;font-size:16px;padding:2px 8px}
->>>>>>> dfe12b9605286c6a643130e38bdceb28a2cd16de
 </style>
 
 <script>
