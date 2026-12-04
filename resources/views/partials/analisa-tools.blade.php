@@ -28,7 +28,7 @@
 /* Bar filter halaman Visualisasi Data tidak ikut turun saat di-scroll */
 .filterbar{position:static !important;top:auto !important}
 .akt{--akt-navy:#e6edf3;--akt-ink:#e6edf3;--akt-mute:#8b98a5;--akt-line:#26313d;
-     --akt-card:var(--card,#131a22);--akt-bg:var(--card-2,#0e141b);--akt-page:#0a0f14;--akt-blue:#4da3ff;--akt-red:#ff6b6b;--akt-spike:#22c55e;--akt-accent:#38bdf8;
+     --akt-card:var(--card,#131a22);--akt-bg:var(--card-2,#0e141b);--akt-page:#0a0f14;--akt-blue:#4da3ff;--akt-red:#ff6b6b;--akt-accent:#38bdf8;
      --akt-b1:#64748b;--akt-b2:#3b82f6;--akt-b3:#22b8cf;
      font-family:inherit;color:var(--akt-ink);margin:0 0 24px;background:var(--akt-page);
      border-radius:14px;padding:20px}
@@ -40,12 +40,6 @@
 .akt-chip{border:1px solid var(--akt-line);background:var(--akt-card);color:var(--akt-ink);border-radius:999px;
           padding:6px 12px;font-size:13px;cursor:pointer;font-family:inherit}
 .akt-chip.is-on{background:var(--akt-accent);border-color:var(--akt-accent);color:#04121c;font-weight:700}
-.akt-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--akt-mute);margin-bottom:14px}
-.akt-legend span{display:inline-flex;align-items:center;gap:6px}
-.akt-legend i{display:inline-block}
-.akt-lg-line{width:18px;height:2px;background:var(--akt-blue)}
-.akt-lg-avg{width:18px;border-top:2px dashed var(--akt-mute)}
-.akt-lg-red{width:8px;height:8px;border-radius:50%;background:var(--akt-spike)}
 /* ===== Kartu tool: jarak lebih lebar + pembatas jelas antar tool ===== */
 .akt-list{display:flex;flex-direction:column;gap:34px;margin-top:16px}
 .akt-tool{background:var(--akt-card);border:1px solid var(--akt-line);border-radius:12px;padding:0 16px 14px;
@@ -58,27 +52,20 @@
 .akt-tool[data-n="3"] .akt-tool-head{border-bottom-color:var(--akt-b3)}
 .akt-no{font-size:15px;font-weight:800;color:#b6c2ce;min-width:28px}
 .akt-name{font-size:20px;font-weight:800;margin:0;color:#fff;letter-spacing:.2px}
-.akt-badge{font-size:14px;font-weight:700;color:#fff;border-radius:999px;padding:4px 12px;background:var(--akt-b1)}
-.akt-tool[data-n="2"] .akt-badge{background:var(--akt-b2)}
-.akt-tool[data-n="3"] .akt-badge{background:var(--akt-b3)}
 .akt-codes{font-size:15px;font-weight:600;color:#d3dde7;font-family:ui-monospace,Consolas,monospace;letter-spacing:.3px}
-.akt-red-count{margin-left:auto;font-size:14px;font-weight:700;color:var(--akt-spike)}
-.akt-red-count.is-zero{color:var(--akt-mute);font-weight:400}
 .akt-row{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .akt-chart{border:1px solid var(--akt-line);border-radius:8px;padding:8px 10px 4px;background:var(--akt-bg);min-width:0}
 .akt-chart-head{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:2px}
 .akt-chart-title{font-weight:700}
 .akt-chart-code{color:#b6c2ce;font-family:ui-monospace,Consolas,monospace}
 .akt-chart-stat{font-size:12px;color:var(--akt-mute);margin-bottom:2px}
-.akt-chart-stat b{color:var(--akt-spike)}
+.akt-chart-stat b{color:var(--akt-red)}
 .akt-svg{display:block;width:100%;height:170px;overflow:visible}
 .akt-svg text{font-size:10px;fill:var(--akt-mute);font-family:inherit}
 .akt-tip{position:fixed;z-index:9999;pointer-events:none;background:#1f2a36;color:#e6edf3;border:1px solid #33414f;font-size:12px;
          padding:6px 9px;border-radius:6px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.18);white-space:nowrap}
 .akt-empty{padding:24px;text-align:center;color:var(--akt-mute);background:var(--akt-card);border:1px dashed var(--akt-line);border-radius:12px}
-.akt-dot{cursor:pointer}
-.akt-dot:hover{stroke:#fff;stroke-width:2}
-/* ===== Panel titik hijau ===== */
+/* ===== Panel detail part NG ===== */
 .akt-back{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9990}
 .akt-panel{position:fixed;left:0;right:0;bottom:var(--marquee-h,0px);max-height:78vh;overflow:auto;z-index:9991;
            background:#111820;color:#e6edf3;border-top:2px solid var(--akt-accent);border-radius:16px 16px 0 0;
@@ -90,18 +77,11 @@
 .akt-p-close{width:44px;height:44px;border-radius:10px;border:1px solid var(--akt-accent);background:#0e1a24;
              color:#e6edf3;font-size:20px;cursor:pointer;flex:none}
 .akt-p-main{background:#2a2228;border-radius:10px;padding:16px 18px;margin-bottom:12px}
-.akt-p-big{font-size:21px;font-weight:800;display:flex;align-items:center;gap:10px}
-.akt-p-big::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--akt-spike);flex:none}
-.akt-p-why{margin-top:8px;font-size:15px}
-.akt-down{color:var(--akt-red);font-weight:700}
-.akt-up{color:#fbbf24;font-weight:700}
-.akt-p-limit{margin-top:6px;font-size:12px;color:#a7b1bb}
 .akt-p-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .akt-p-chip{border:1px solid #2c3845;background:#0e141b;color:#e6edf3;border-radius:999px;padding:6px 12px;
             font-size:13px;cursor:pointer;font-family:inherit}
 .akt-p-chip.is-on{background:var(--akt-red);border-color:var(--akt-red);color:#fff;font-weight:700}
 .akt-p-label{font-size:12px;font-weight:800;letter-spacing:.8px;color:#8b98a5;text-transform:uppercase;margin:4px 0 8px}
-.akt-p-chain{font-size:13px;font-weight:800;margin-bottom:8px}
 .akt-p-table{width:100%;border-collapse:collapse;font-size:14px}
 .akt-p-table th{font-size:11px;letter-spacing:.8px;color:#8b98a5;text-align:left;font-weight:700;padding:8px 10px;border-bottom:1px solid #26313d}
 .akt-p-table td{padding:9px 10px;border-bottom:1px solid #26313d}
@@ -212,7 +192,7 @@
         'Rear Edge 3':[E], 'Front Edge 3':[E], 'Jig Edge':[E],
         'X-Axis Front 1':[E], 'X-Axis Front 2':[E], 'X-Axis Rear 1':[E], 'X-Axis Rear 2':[E], 'Y-Axis Width':[E],
         'Swash to Jig':[E, 'Jig Edge'],
-        'Part 1':[E, 'Front Edge 2'], 'Part 2':[E, 'Front Edge 2'],
+        'Part 1':[E, 'Front Edge 1'], 'Part 2':[E, 'Front Edge 2'],
         'Front 1':[E, 'Front Edge 1'], 'Front 2':[E, 'Front Edge 2'], 'Front 3':[E, 'Front Edge 1'],
         'Front 4':[E, 'Front Edge 3'], 'Rear 1':[E, 'Rear Edge 1'],
         'Race Front Pass 1':[E, 'X-Axis Front 1', 'Y-Axis Width'], 'Race Front Fail 1':[E, 'X-Axis Front 1', 'Y-Axis Width'],
@@ -365,7 +345,9 @@
         });
     }
 
-    // ===== Statistik & titik hijau =====
+    // ===== Statistik =====
+    // st.red = indeks titik yang menyimpang jauh (±2σ / lonjakan). Hanya dipakai untuk analisa korelasi di popup NG,
+    // TIDAK digambar di grafik. Titik yang digambar hanya titik merah NG dari penilaian AI.
     function analyse(data, ch, detCode) {
         var raw = data.map(function (r) { return r[ch.code]; });
         var det = detCode ? data.map(function (r) { return r[detCode]; }) : null;
@@ -378,31 +360,22 @@
         var red = [];
         if (ch.kind === 'det') {
             vals.forEach(function (v, i) { if (v === 0) red.push(i); });
-            return {vals:vals, red:red, why:{}, mean:null, sd:null};
+            return {vals:vals, red:red, mean:null, sd:null};
         }
         var ok = vals.filter(function (v) { return v !== null; });
-        if (!ok.length) return {vals:vals, red:red, why:{}, mean:null, sd:null};
+        if (!ok.length) return {vals:vals, red:red, mean:null, sd:null};
         var mean = ok.reduce(function (a, b) { return a + b; }, 0) / ok.length;
         var sd = Math.sqrt(ok.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / ok.length);
-        // Titik hijau = setiap kali grafik MELONJAK, ke bawah maupun ke atas (aturan simetris):
-        //  TURUN: a) di bawah rata-rata − 2σ, atau
-        //         b) turun tiba-tiba lebih dari 2σ dari titik sebelumnya dan sudah di bawah rata-rata − 1σ
-        //  NAIK : a) di atas rata-rata + 2σ, atau
-        //         b) naik tiba-tiba lebih dari 2σ dari titik sebelumnya dan sudah di atas rata-rata + 1σ
-        var why = {}, prev = null;
+        // Menyimpang = di luar rata-rata ± 2σ, atau lonjakan > 2σ dari titik sebelumnya yang sudah lewat ±1σ
+        var prev = null;
         if (sd > 0) vals.forEach(function (v, i) {
             if (v === null) return;
-            if (v < mean - 2 * sd) { red.push(i); why[i] = {type:'low'}; }
-            else if (v > mean + 2 * sd) { red.push(i); why[i] = {type:'high'}; }
-            else if (prev !== null && prev.v - v > 2 * sd && v < mean - sd) { red.push(i); why[i] = {type:'fall', from:prev.v, fromI:prev.i}; }
-            else if (prev !== null && v - prev.v > 2 * sd && v > mean + sd) { red.push(i); why[i] = {type:'rise', from:prev.v, fromI:prev.i}; }
+            if (v < mean - 2 * sd || v > mean + 2 * sd) red.push(i);
+            else if (prev !== null && prev.v - v > 2 * sd && v < mean - sd) red.push(i);
+            else if (prev !== null && v - prev.v > 2 * sd && v > mean + sd) red.push(i);
             prev = {v:v, i:i};
         });
-        if (ch.fail) {   // AI menilai Fail = NG, selalu ditandai
-            data.forEach(function (r, i) { if (r[ch.fail] === 1 && red.indexOf(i) < 0) { red.push(i); why[i] = {type:'aifail'}; } });
-            red.sort(function (a, b) { return a - b; });
-        }
-        return {vals:vals, red:red, why:why, mean:mean, sd:sd, lo:mean - 2 * sd, hi:mean + 2 * sd};
+        return {vals:vals, red:red, mean:mean, sd:sd, lo:mean - 2 * sd, hi:mean + 2 * sd};
     }
 
     // ===== Gambar grafik SVG =====
@@ -482,11 +455,10 @@
             var i = Math.round((px - L) / (W - L - R) * (n - 1));
             i = Math.max(0, Math.min(n - 1, i));
             guide.setAttribute('x1', x(i)); guide.setAttribute('x2', x(i)); guide.setAttribute('opacity', .4);
-            var v = st.vals[i], isRed = st.red.indexOf(i) >= 0;
+            var v = st.vals[i];
             var txt = ch.kind === 'det' ? (v === 1 ? 'Detection Point 1 (terdeteksi)' : v === 0 ? 'Detection Point 0 (tidak terdeteksi)' : '–') : fmt(v);
             if (ch.kind !== 'det' && v === null) txt = 'tidak terdeteksi';
-            tip.innerHTML = '<b>' + ch.label + '</b> · ' + ch.code + '<br>' + (data[i].t || '') + '<br>' +
-                (isRed ? '<span style="color:#22c55e">● </span>' : '') + txt +
+            tip.innerHTML = '<b>' + ch.label + '</b> · ' + ch.code + '<br>' + (data[i].t || '') + '<br>' + txt +
                 (st.mean !== null && v !== null ? '<br>Selisih dari rata-rata: ' + fmt(v - st.mean) : '');
             tip.hidden = false;
             var tx = e.clientX + 14, ty = e.clientY + 14;
@@ -494,127 +466,17 @@
             tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
         });
         hit.addEventListener('mouseleave', function () { tip.hidden = true; guide.setAttribute('opacity', 0); });
-        // titik hijau (di atas area hover supaya bisa diklik)
-        st.red.forEach(function (i) {
-            var g = el('g', {class:'akt-dot', tabindex:0, role:'button', 'aria-label':'Titik hijau jam ' + data[i].t}, svg);
-            el('circle', {cx:x(i), cy:y(st.vals[i]), r:9, fill:'transparent'}, g);
-            el('circle', {cx:x(i), cy:y(st.vals[i]), r:3.6, fill:'#22c55e', stroke:'#111820', 'stroke-width':1}, g);
-            var open = function () { tip.hidden = true; openPanel(ch, i); };
-            g.addEventListener('click', open);
-            g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
-            g.addEventListener('mouseenter', function () {
-                var v = st.vals[i];
-                tip.innerHTML = '<b>' + ch.label + '</b> · ' + ch.code + '<br>' + (data[i].t || '') + '<br>' +
-                    (ch.kind === 'det' ? 'Detection Point 0' : fmt(v)) + '<br><i>klik untuk lihat penyebab</i>';
-                tip.hidden = false;
-            });
-            g.addEventListener('mousemove', function (e) { tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; });
-            g.addEventListener('mouseleave', function () { tip.hidden = true; });
-        });
     }
 
     // ===== Susun halaman =====
     var rendered = [], DATA = [];
-    function toolByName(n) { for (var i = 0; i < TOOLS.length; i++) if (TOOLS[i].name === n) return TOOLS[i]; return null; }
 
-    // ===== Panel titik hijau =====
+    // ===== Panel (dipakai untuk detail part NG) =====
     var panel = document.getElementById('aktPanel'), back = document.getElementById('aktBack');
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
     function closePanel() { panel.hidden = true; back.hidden = true; }
     back.addEventListener('click', closePanel);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) closePanel(); });
-
-    function openPanel(ch, idx) {
-        var st = ch.st, v = st.vals[idx], t = DATA[idx].t, h = '';
-        h += '<div class="akt-p-head"><div><h3 class="akt-p-title" id="aktPTitle">' + esc(ch.tool.toUpperCase()) + ' · ' + ch.code + '</h3>' +
-             '<div class="akt-p-sub">' + esc(ch.label) + ' · ' + st.red.length + ' titik hijau</div></div>' +
-             '<button type="button" class="akt-p-close" aria-label="Tutup">✕</button></div>';
-        h += '<div class="akt-p-main">';
-        if (ch.kind === 'det') {
-            h += '<div class="akt-p-big">Jam ' + esc(jam(t)) + ' → Detection Point 0</div>' +
-                 '<div class="akt-p-why">Hijau karena <b>turun dari 1 ke 0</b>: kamera tidak menemukan titik ' + esc(ch.tool) + ' di jam ini, jadi Position X dan Y kosong.</div>';
-        } else {
-            var diff = v - st.mean, w = st.why[idx] || {type:diff > 0 ? 'high' : 'low'};
-            var up = diff > 0;
-            var reason;
-            if (w.type === 'fall') {
-                reason = 'Hijau karena <b>turun tiba-tiba</b>: titik sebelumnya (jam ' + esc(jam(DATA[w.fromI].t)) + ') nilainya ' + fmt(w.from) +
-                  ', lalu jatuh ' + fmt(w.from - v) + ' ke ' + fmt(v) + '. Penurunan ini lebih dari 2σ (' + fmt(2 * st.sd) + ').';
-            } else if (w.type === 'rise') {
-                reason = 'Hijau karena <b>naik tiba-tiba</b>: titik sebelumnya (jam ' + esc(jam(DATA[w.fromI].t)) + ') nilainya ' + fmt(w.from) +
-                  ', lalu melonjak ' + fmt(v - w.from) + ' ke ' + fmt(v) + '. Kenaikan ini lebih dari 2σ (' + fmt(2 * st.sd) + ').';
-            } else if (w.type === 'aifail') {
-                reason = 'Hijau karena <b>AI menilai Fail</b> (flag Fail = 1) dengan skor ' + fmt(v) + '. Ini hasil NG dari kamera, bukan sekadar menyimpang dari rata-rata.';
-            } else if (w.type === 'high') {
-                reason = 'Hijau karena <b>di atas batas atas</b> ' + fmt(st.hi) + ' (rata-rata + 2σ).';
-            } else {
-                reason = 'Hijau karena <b>di bawah batas bawah</b> ' + fmt(st.lo) + ' (rata-rata − 2σ).';
-            }
-            h += '<div class="akt-p-big">Jam ' + esc(jam(t)) + ' → nilai ' + fmt(v) + '</div>' +
-                 '<div class="akt-p-why">Rata-ratanya ' + fmt(st.mean) + ', jadi ' + (up ? 'naik ' : 'turun ') + fmt(Math.abs(diff)) + '. ' +
-                 (up ? '<span class="akt-up">▲ di atas rata-rata</span>' : '<span class="akt-down">▼ di bawah rata-rata</span>') + '</div>' +
-                 '<div class="akt-p-why" style="font-size:14px">' + reason + '</div>' +
-                 '<div class="akt-p-limit">Batas aman sementara ' + fmt(st.lo) + ' sampai ' + fmt(st.hi) + ' (rata-rata ± 2σ).</div>';
-        }
-        h += '</div><div class="akt-p-chips">';
-        st.red.forEach(function (i) {
-            h += '<button type="button" class="akt-p-chip' + (i === idx ? ' is-on' : '') + '" data-i="' + i + '">' + esc(jam(DATA[i].t)) + '</button>';
-        });
-        h += '</div>';
-
-        var datums = DATUM[ch.tool] || [];
-        h += '<div class="akt-p-label">Datum yang mempengaruhi · jam ' + esc(jam(t)) + '</div>';
-        if (ch.tool === E) {
-            h += '<div class="akt-p-note">EDGE POSITION adalah datum utama. Semua tool lain mengikutinya, jadi tidak ada datum di atasnya. ' +
-                 'Kalau EDGE POSITION menyimpang, cek posisi part atau kamera EDGE.</div>';
-        } else if (!datums.length) {
-            h += '<div class="akt-p-note">' + esc(ch.tool) + ' belum punya hubungan datum. Penyebab lonjakannya kemungkinan dari tool ini sendiri ' +
-                 '(posisi part, cahaya, atau kamera).</div>';
-        } else {
-            h += '<div class="akt-p-chain">' + datums.map(function (d) { return esc(d.toUpperCase()); }).join(' → ') + ' → ' + esc(ch.tool.toUpperCase()) + '</div>';
-            h += '<div class="akt-p-wrap"><table class="akt-p-table"><thead><tr><th>Datum</th><th class="r">Nilai</th><th class="r hide-sm">Rata-rata</th><th class="r">Posisi</th></tr></thead><tbody>';
-            var far = [];
-            datums.forEach(function (dn) {
-                var dt = toolByName(dn); if (!dt) return;
-                dt.charts.forEach(function (dc) {
-                    if (!dc.st) return;
-                    var short = dc.label.replace('Position ', '').replace('Detection Point', 'Detection');
-                    var label = esc(dn.toUpperCase()) + ' · ' + esc(short);
-                    var dv = dc.st.vals[idx], pos, cls;
-                    if (dc.kind === 'det') {
-                        pos = dv === 1 ? 'terdeteksi' : dv === 0 ? 'gagal deteksi' : '–';
-                        cls = dv === 0 ? 'is-far' : 'is-ok';
-                        if (dv === 0) far.push(dn + ' (gagal deteksi)');
-                        h += '<tr><td>' + label + ' <small>' + dc.code + '</small></td><td class="r">' + (dv === null ? '–' : dv) +
-                             '</td><td class="r hide-sm">–</td><td class="r ' + cls + '">' + pos + '</td></tr>';
-                        return;
-                    }
-                    if (dv === null || dc.st.mean === null) {
-                        pos = 'tidak terdeteksi'; cls = 'is-far'; far.push(dn + ' ' + short + ' (tidak terdeteksi)');
-                    } else {
-                        var dd = dv - dc.st.mean, z = dc.st.sd ? Math.abs(dd) / dc.st.sd : 0;
-                        var arrow = dd < 0 ? '▼ di bawah rata-rata' : '▲ di atas rata-rata';
-                        if (z > 2) { cls = 'is-far'; pos = arrow + ' (' + (dd < 0 ? '−' : '+') + fmt(Math.abs(dd)) + ') · jauh'; far.push(dn + ' ' + short); }
-                        else if (z > 1) { cls = 'is-mid'; pos = arrow + ' (' + (dd < 0 ? '−' : '+') + fmt(Math.abs(dd)) + ') · agak jauh'; }
-                        else { cls = 'is-ok'; pos = 'normal (' + (dd < 0 ? '−' : '+') + fmt(Math.abs(dd)) + ')'; }
-                    }
-                    h += '<tr><td>' + label + ' <small>' + dc.code + '</small></td><td class="r">' + fmt(dv) +
-                         '</td><td class="r hide-sm">' + fmt(dc.st.mean) + '</td><td class="r ' + cls + '">' + pos + '</td></tr>';
-                });
-            });
-            h += '</tbody></table></div>';
-            h += '<div class="akt-p-note">' + (far.length
-                ? 'Di jam ' + esc(jam(t)) + ', datum ' + esc(far.join(', ').toUpperCase()) + ' bermasalah (jauh dari rata-rata atau tidak terdeteksi). Cek datum ini dulu sebelum menyalahkan ' + esc(ch.tool.toUpperCase()) + '.'
-                : 'Di jam ' + esc(jam(t)) + ', semua datum masih normal. Kemungkinan penyebabnya ada di ' + esc(ch.tool.toUpperCase()) + ' sendiri.') + '</div>';
-        }
-        panel.innerHTML = h;
-        panel.hidden = false; back.hidden = false;
-        panel.querySelector('.akt-p-close').addEventListener('click', closePanel);
-        panel.querySelectorAll('.akt-p-chip').forEach(function (b) {
-            b.addEventListener('click', function () { openPanel(ch, +b.dataset.i); });
-        });
-        panel.querySelector('.akt-p-close').focus();
-    }
 
     function build(data) {
         DATA = data;
@@ -629,13 +491,12 @@
             var codes = tool.charts.map(function (c) { return c.code; }).join(' · ');
             card.innerHTML = '<div class="akt-tool-head"><span class="akt-no">' + String(ti + 1).padStart(2, '0') + '</span>' +
                 '<h3 class="akt-name"></h3>' +
-                '<span class="akt-codes">' + codes + '</span><span class="akt-red-count"></span></div>' +
+                '<span class="akt-codes">' + codes + '</span></div>' +
                 '<div class="akt-row" style="--n:' + nG + '"></div>';
             card.querySelector('.akt-name').textContent = tool.name;
-            var row = card.querySelector('.akt-row'), totalRed = 0;
+            var row = card.querySelector('.akt-row');
             tool.charts.forEach(function (ch) {
                 var st = analyse(data, ch, det);
-                totalRed += st.red.length;
                 var box = document.createElement('div');
                 box.className = 'akt-chart';
                 var stat = ch.kind === 'det'
@@ -643,16 +504,13 @@
                     : 'Rata-rata ' + fmt(st.mean) + ' · σ ' + fmt(st.sd) +
                       (ch.pass ? ' · Pass ' + data.filter(function (r) { return r[ch.pass] === 1; }).length + ' · Fail ' + data.filter(function (r) { return r[ch.fail] === 1; }).length : '');
                 box.innerHTML = '<div class="akt-chart-head"><span class="akt-chart-title"></span><span class="akt-chart-code">' + ch.code + '</span></div>' +
-                    '<div class="akt-chart-stat">' + stat + (st.red.length ? ' · <b>' + st.red.length + ' titik hijau</b>' : '') + '</div>';
+                    '<div class="akt-chart-stat">' + stat + '</div>';
                 box.querySelector('.akt-chart-title').textContent = ch.label;
                 var svg = el('svg', {class:'akt-svg', preserveAspectRatio:'none'}, box);
                 row.appendChild(box);
                 ch.tool = tool.name; ch.st = st;
                 rendered.push({svg:svg, st:st, ch:ch});
             });
-            var rc = card.querySelector('.akt-red-count');
-            rc.textContent = totalRed ? totalRed + ' titik hijau' : 'Tidak ada titik hijau';
-            if (!totalRed) rc.classList.add('is-zero');
             list.appendChild(card);
         });
         info.textContent = 'PROG NO ' + PROG + ' · susunan ' + LAYOUT + ' · sumber ' + SOURCE + ' · ' + data.length + ' data (' + (data[0] ? data[0].t : '') + ' – ' +
@@ -734,8 +592,6 @@
         if (!SUM) return;
         var S = SUM.s, kp = document.getElementById('kpis'), sb = document.getElementById('set-bar'), sd = document.getElementById('side-bars');
         if (!kp || !sb || !sd) return;
-        var red = rendered.reduce(function (a, r) { return a + r.st.red.length; }, 0);
-        var redTools = rendered.filter(function (r) { return r.st.red.length; }).length;
         var set24 = S.sets[2] + S.sets[3] + S.sets[4], nSet = S.sets[1] + set24;
         var yld = S.total ? ((S.ok + S.okstar) / S.total * 100).toFixed(2).replace('.', ',') + '%' : '–';
         kp.innerHTML =
@@ -749,8 +605,7 @@
                     '% · REAR ' + (S.total ? (S.ngRear / S.total * 100).toFixed(2).replace('.', ',') : '0') + '%',
                     S.ng ? ' data-ng="all" role="button" tabindex="0" title="Klik untuk lihat part NG"' : '') +
             kpiHtml('Yield', yld, '(OK + OK*) / total') +
-            kpiHtml('SET 2–4', nSet ? (set24 / nSet * 100).toFixed(1).replace('.', ',') + '%' : '–', NUM(set24) + ' part tanpa verifikasi race') +
-            kpiHtml('Titik hijau grafik', NUM(red), NUM(redTools) + ' grafik punya titik hijau');
+            kpiHtml('SET 2–4', nSet ? (set24 / nSet * 100).toFixed(1).replace('.', ',') + '%' : '–', NUM(set24) + ' part tanpa verifikasi race');
         sb.innerHTML = segHtml([1, 2, 3, 4].map(function (k, i) { return {l:'SET ' + k, v:S.sets[k], c:SETC[i], dark:i === 3}; })) +
             legHtml([1, 2, 3, 4].map(function (k, i) { return {l:'SET ' + k + ' · ' + NUM(S.sets[k]), c:SETC[i]}; }));
         var row = function (n, d) {
@@ -784,13 +639,13 @@
     }
 
     // ===== Popup NG: klik kartu NG (atau bagian NG di bar FRONT/REAR) di ringkasan =====
-    // Menampilkan part NG, tool yang gagal, skor AI, penyebab, grafik lain yang ikut hijau di jam yang sama,
-    // dan tombol untuk membuka analisa datum atau melompat ke titik hijau di grafik.
+    // Menampilkan part NG, tool yang gagal, skor AI, penyebab, grafik lain yang ikut menyimpang di jam yang sama,
+    // dan tombol untuk membuka analisa datum atau melompat ke titik merah di grafik.
     var ngBox = document.getElementById('aktNg'), ngBack = document.getElementById('aktNgBack'), ngFilter = 'all', ngShown = [], ngHour = null;
     function closeNg() { ngBox.hidden = true; ngBack.hidden = true; }
     ngBack.addEventListener('click', closeNg);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !ngBox.hidden) closeNg(); });
-    function redMap() {   // jam ke-i → daftar grafik (selain grafik AI) yang titik hijaunya jatuh di jam itu
+    function redMap() {   // jam ke-i → daftar grafik (selain grafik AI) yang menyimpang di jam itu
         var m = {};
         rendered.forEach(function (r) {
             if (r.ch.fail) return;
@@ -826,34 +681,52 @@
         }
         return h;
     }
-    function causeHint(t) {   // dugaan penyebab menurut jenis tool yang ikut hijau saat NG
-        if (t === E) return 'Posisi part di jig atau kamera EDGE bergeser. Edge Position adalah datum utama, jadi tool lain ikut menyimpang';
-        if (/^Jig Edge/.test(t)) return 'Posisi jig atau tepi jig bergeser';
-        if (/Edge/.test(t)) return 'Posisi tepi part atau pencahayaan tepi berubah';
-        if (/^(X-Axis|Y-Axis)/.test(t)) return 'Posisi atau lebar race terbaca bergeser (cek dudukan part terhadap race)';
-        if (/^Swash/.test(t)) return 'Jarak swash ke jig berubah, part kemungkinan tidak duduk rata';
-        if (/^Part/.test(t)) return 'Posisi atau ukuran part berubah (part miring atau salah dudukan)';
-        if (/^Race/.test(t)) return 'Lebar race di luar kebiasaan, cek ukuran part atau race';
+    // Tabel_Keputusan (Konfigurasi_Tool_Kamera_Thrust.xlsx): kesimpulan, penyebab fisik, tindakan
+    var VERDICT = {
+        V1:{c:'Datum utama bergeser; semua tool di bawahnya ikut bergeser', p:'Posisi part: centering, dudukan part di jig, jig aus atau kotor, miss handling', a:'Cek centering dan dudukan part, cek jig (per nomor jig bila ada). Jangan ubah datasheet AI.'},
+        V2:{c:'Tepi lokal tidak tertangkap stabil; tool di bawahnya ikut terdampak', p:'Tetesan oli, kerak, pantulan cahaya, variasi part di area tepi; JIG EDGE: kondisi jig', a:'Bersihkan area, cek lighting, perbaiki ROI / threshold tool edge.'},
+        V3:{c:'Datum sumbu race bergeser; hasil race tidak bisa dipercaya', p:'Sama seperti V2, pada area tool sumbu (X-AXIS / Y-AXIS)', a:'Perbaiki tool X-AXIS / Y-AXIS. Jangan pakai race sebagai pembanding sampai normal.'},
+        V4:{c:'Part kemungkinan masuk set yang salah, sehingga AI yang salah dijalankan', p:'Nilai PART 1 / PART 2 / SWASH TO JIG dekat ambang; variasi celah part', a:'Review ambang PART 1 / PART 2 / SWASH TO JIG; cek FRONT EDGE 1 / 2 dan JIG EDGE.'},
+        V8:{c:'Gangguan umum, bukan satu tool', p:'Lighting berubah, lensa kotor atau kabut oli, kamera bergeser, getaran', a:'Cek kebersihan lensa dan lighting, cek dudukan kamera.'},
+        V5:{c:'AI miss-judgment (false reject)', p:'Datasheet AI belum mewakili kondisi ini', a:'Simpan gambar sebagai kandidat datasheet, review model AI.'},
+        V6:{c:'NG nyata', p:'Susunan race / roller salah (roller paling depan atau paling belakang), miss handling', a:'Konfirmasi fisik, proses sebagai NG.'}
+    };
+    function verdictOf(t) {
+        if (t === E) return 'V1';
+        if (/^(X-Axis|Y-Axis)/.test(t)) return 'V3';
+        if (/Edge/.test(t)) return 'V2';
+        if (/^(Swash|Part)/.test(t)) return 'V4';
+        return null;
+    }
+    function causeHint(t) {
+        var v = verdictOf(t);
+        if (v) return v + ': ' + VERDICT[v].p;
+        if (/^Race/.test(t)) return 'Lebar race di luar kebiasaan: cek susunan race atau roller (V6)';
         return 'Cek tool ini dan datumnya';
     }
-    function causeNote(rows, nA) {
-        var st = rows.filter(function (x) { return x.d >= 0.2; }), t;
-        if (!st.length) {
-            t = 'Belum ada grafik yang jelas berhubungan dengan NG. <b>Kemungkinan penyebab ada di tool AI itu sendiri</b> (cahaya, fokus, atau kondisi permukaan part), bukan pergeseran posisi atau datum.';
+    function causeNote(rows, nA) {   // urutan cek mengikuti Tabel_Keputusan: V1/V2/V3, V4, V8, lalu V5/V6
+        var st = rows.filter(function (x) { return x.d >= 0.2; });
+        var nTools = rendered.filter(function (r) { return !r.ch.fail; }).length;
+        var pick = function (fn) { return st.filter(function (x) { return fn(x.t); }); };
+        var g1 = pick(function (t) { return t === E; }), g2 = pick(function (t) { return t !== E && /Edge/.test(t); }),
+            g3 = pick(function (t) { return /^(X-Axis|Y-Axis)/.test(t); }), g4 = pick(function (t) { return /^(Swash|Part)/.test(t); });
+        var v = null, who = [];
+        if (g1.length) { v = 'V1'; who = g1; } else if (g2.length) { v = 'V2'; who = g2; } else if (g3.length) { v = 'V3'; who = g3; }
+        else if (g4.length) { v = 'V4'; who = g4; } else if (nTools && st.length / nTools >= 0.3) { v = 'V8'; who = st; }
+        var t;
+        if (v) {
+            var names = who.slice(0, 3).map(function (x) { return esc(x.n); }).join(', ');
+            t = '<b>' + v + ' · ' + esc(VERDICT[v].c) + '.</b> Kemungkinan penyebab: ' + esc(VERDICT[v].p) + '. Tindakan: ' + esc(VERDICT[v].a) +
+                ' <small>(grafik yang ikut menyimpang: ' + names + ')</small>';
         } else {
-            var ed = st.filter(function (x) { return x.t === E; })[0], uniq = [], seen = {};
-            st.forEach(function (x) { if (!seen[x.t]) { seen[x.t] = 1; uniq.push(x); } });
-            if (ed) {
-                var others = uniq.filter(function (x) { return x.t !== E; }).slice(0, 3).map(function (x) { return esc(x.n); });
-                t = '<b>Kemungkinan penyebab utama: datum Edge Position bergeser</b> (hijau di ' + Math.round(ed.pn * 100) + '% kejadian NG). ' + esc(causeHint(E)) + '.' +
-                    (others.length ? ' Grafik lain yang ikut: ' + others.join(', ') + '.' : '');
-            } else {
-                t = '<b>Kemungkinan penyebab:</b> ' + uniq.slice(0, 2).map(function (x) { return esc(x.t) + ' (' + esc(causeHint(x.t)).toLowerCase() + ')'; }).join('; ') + '.';
-            }
+            t = '<b>V5 atau V6.</b> Datum dan routing tampak normal saat NG, jadi bedakan lewat race. Race OK = <b>V5 · ' + esc(VERDICT.V5.c) + '</b> (' + esc(VERDICT.V5.a) + '). ' +
+                'Race NG = <b>V6 · ' + esc(VERDICT.V6.c) + '</b> (' + esc(VERDICT.V6.p) + '; ' + esc(VERDICT.V6.a) + ').' +
+                (RACE_LIMIT ? '' : ' Selama batas race belum diisi, pembeda ini belum bisa dihitung.');
         }
-        return '<div class="akt-p-note" style="border-left:3px solid var(--akt-red)">' + t + (nA < 5 ? ' <i>Sampel NG sedikit, jadi ini baru dugaan.</i>' : '') + '</div>';
+        return '<div class="akt-p-note" style="border-left:3px solid var(--akt-red)">' + t +
+               '<br><small>Dugaan dari korelasi dengan penyimpangan grafik (Tabel_Keputusan), belum status ABNORMAL dari aturan R1–R15.' + (nA < 5 ? ' Sampel NG sedikit.' : '') + '</small></div>';
     }
-    function corrHtml(base) {   // grafik mana yang titik hijaunya sering ikut muncul saat NG
+    function corrHtml(base) {   // grafik mana yang sering menyimpang saat NG
         var nA = base.length; if (!nA) return '';
         var aIdx = {}; base.forEach(function (e) { aIdx[e.i] = 1; });
         var rest = DATA.length - nA, rows = [];
@@ -866,14 +739,14 @@
         });
         rows.sort(function (x, y) { return y.d - x.d; });
         var h = '<div class="akt-p-label">Grafik yang berhubungan dengan NG</div>', pc = function (x) { return Math.round(x * 100) + '%'; };
-        if (!rows.length) return h + '<div class="akt-p-note">Tidak ada grafik lain yang titik hijaunya jatuh bersamaan dengan NG. Penyebab kemungkinan ada di tool AI itu sendiri, bukan di posisi atau datum.</div>';
-        h += '<div class="akt-p-wrap"><table class="akt-p-table"><thead><tr><th>Grafik</th><th class="r">Hijau saat NG</th><th class="r">Hijau saat bukan NG</th><th class="r">Selisih</th><th>Indikasi</th><th>Kemungkinan penyebab</th></tr></thead><tbody>';
+        if (!rows.length) return h + '<div class="akt-p-note">Tidak ada grafik lain yang menyimpang bersamaan dengan NG.</div>' + causeNote([], nA);
+        h += '<div class="akt-p-wrap"><table class="akt-p-table"><thead><tr><th>Grafik</th><th class="r">Menyimpang saat NG</th><th class="r">Menyimpang saat bukan NG</th><th class="r">Selisih</th><th>Indikasi</th><th>Kemungkinan penyebab</th></tr></thead><tbody>';
         rows.slice(0, 8).forEach(function (x) {
             var cls = x.d >= 0.4 ? 'is-far' : x.d >= 0.2 ? 'is-mid' : 'is-ok', tx = x.d >= 0.4 ? 'kuat' : x.d >= 0.2 ? 'sedang' : 'lemah';
             h += '<tr><td>' + esc(x.n) + '</td><td class="r">' + x.a + ' / ' + nA + ' (' + pc(x.pn) + ')</td><td class="r">' + pc(x.po) + '</td>' +
                  '<td class="r">' + (x.d >= 0 ? '+' : '−') + Math.round(Math.abs(x.d) * 100) + ' poin</td><td class="' + cls + '">' + tx + '</td><td style="font-size:13px;color:#d3dde7;min-width:220px">' + esc((tx === 'lemah' ? '(lemah, bisa kebetulan) ' : '') + causeHint(x.t)) + '</td></tr>';
         });
-        h += '</tbody></table></div>' + causeNote(rows, nA) + '<div class="akt-p-note">Cara baca: kalau sebuah grafik hijau di ' + pc(rows[0].pn) + ' kejadian NG tetapi hanya ' + pc(rows[0].po) +
+        h += '</tbody></table></div>' + causeNote(rows, nA) + '<div class="akt-p-note">Cara baca: kalau sebuah grafik menyimpang di ' + pc(rows[0].pn) + ' kejadian NG tetapi hanya ' + pc(rows[0].po) +
              ' saat bukan NG, grafik itu patut dicek lebih dulu. ' + (nA < 5 ? '<b>Sampel NG baru ' + nA + ' part, jadi ini baru indikasi.</b> ' : '') +
              'Ini korelasi, bukan bukti sebab-akibat.</div>';
         return h;
@@ -904,7 +777,7 @@
             h += '<div class="akt-p-note">Tidak ada part NG pada pilihan ini.</div>';
         } else {
             h += '<div class="akt-p-wrap"><table class="akt-p-table akt-ng-table"><thead><tr><th>#</th><th>Jam</th><th>SET</th><th>Sisi · tool</th>' +
-                '<th class="r">Skor AI</th><th>Penyebab</th><th>Grafik lain yang hijau di jam ini</th><th></th></tr></thead><tbody>';
+                '<th class="r">Skor AI</th><th>Penyebab</th><th>Grafik lain yang menyimpang di jam ini</th><th></th></tr></thead><tbody>';
             ngShown.slice(0, 300).forEach(function (e, n) {
                 var others = [], seen = {};
                 (rm[e.i] || []).forEach(function (r) { var nm = redName(r); if (!seen[nm]) { seen[nm] = 1; others.push(nm); } });
@@ -925,7 +798,7 @@
             h += '</tbody></table></div>';
         }
         h += '<div class="akt-p-note">NG di sini adalah NG karena AI Fail. NG karena EDGE fail belum dihitung (CSV tidak punya hasil penilaian EDGE). ' +
-             '"Analisa" membuka panel penyebab dan datum untuk grafik AI tool itu, sedangkan "Lihat grafik" menggulir ke grafik tool tersebut dan menyorot titik merahnya. ' +
+             '"Analisa" membuka panel datum untuk part NG tersebut, sedangkan "Lihat grafik" menggulir ke grafik AI tool itu dan menyorot titik merahnya. ' +
              'NG Ratio = jumlah NG dibagi total part; garis merah putus-putus di grafik menandai jam part NG.</div>';
         ngBox.innerHTML = h; ngBox.hidden = false; ngBack.hidden = false;
         ngBox.querySelector('.akt-p-close').focus();
@@ -933,7 +806,7 @@
     function ngChart(tool) { for (var i = 0; i < rendered.length; i++) { if (rendered[i].ch.tool === tool && rendered[i].ch.fail) return rendered[i]; } return null; }
     function ngCsv() {
         var q = function (s) { return '"' + String(s).replace(/"/g, '""') + '"'; };
-        var lines = [['TANGGAL_PRODUKSI', 'SHIFT', 'WAKTU', 'SET', 'SISI', 'TOOL', 'SKOR_AI', 'PENYEBAB', 'GRAFIK_MERAH_LAIN'].join(',')], rm = redMap();
+        var lines = [['TANGGAL_PRODUKSI', 'SHIFT', 'WAKTU', 'SET', 'SISI', 'TOOL', 'SKOR_AI', 'PENYEBAB', 'GRAFIK_MENYIMPANG_LAIN'].join(',')], rm = redMap();
         ngShown.forEach(function (e) {
             var r = DATA[e.i], others = [], seen = {};
             (rm[e.i] || []).forEach(function (x) { var nm = redName(x); if (!seen[nm]) { seen[nm] = 1; others.push(nm); } });
@@ -956,15 +829,19 @@
         var r = ngChart(b.getAttribute('data-tool')), i = +b.getAttribute('data-i');
         if (!r) return;
         closeNg();
-        if (act === 'an') { openPanel(r.ch, i); return; }
-        // act === 'go': tampilkan grafiknya (reset filter jumlah grafik kalau tersembunyi), gulir, sorot titik hijaunya
+        if (act === 'an') {
+            var ent = SUM && SUM.s.list.filter(function (x) { return x.i === i; })[0];
+            if (ent) openNgPart(ent);
+            return;
+        }
+        // act === 'go': tampilkan grafiknya (reset filter jumlah grafik kalau tersembunyi), gulir, sorot titik merahnya
         if (r.svg.closest('.akt-tool').style.display === 'none') {
             var all = root.querySelector('#aktCount .akt-chip[data-f="all"]'); if (all) all.click();
         }
         var box = r.svg.closest('.akt-chart');
         box.scrollIntoView({behavior:'smooth', block:'center'});
         box.classList.add('akt-flash');
-        var dot = r.svg.querySelectorAll('.akt-dot')[r.st.red.indexOf(i)];
+        var dot = r.svg.querySelector('.akt-ngdot[data-i="' + i + '"]');
         if (dot) dot.classList.add('akt-pulse');
         setTimeout(function () { box.classList.remove('akt-flash'); if (dot) dot.classList.remove('akt-pulse'); }, 4500);
     });
@@ -1003,7 +880,6 @@
         buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
     }
     var progBtns = [], onCls = ['is-on'];
-    function progDays(p) { var o = {}; STORE.forEach(function (st, i) { if (st.rows && progOf(i) === p) Object.keys(st.dates).forEach(function (d) { o[d] = 1; }); }); return Object.keys(o).length; }
     var topPlaced = false;
     function markProg() {
         progBtns.forEach(function (x) {
@@ -1121,7 +997,7 @@
         }
         info.hidden = false;
         build(rows);
-        info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v19';
+        info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v24';
         updateSummary(rows, ds);   // dihitung sebelum grafik digambar ulang supaya penanda NG ikut tampil
         applyFilter();
     }
@@ -1257,7 +1133,7 @@
         panel.querySelector('.akt-p-close').addEventListener('click', closePanel);
     }
 
-    // ===== Titik NG warna lain di semua grafik =====
+    // ===== Titik NG (merah) di grafik AI milik tool yang menilai part NG =====
     var drawBase = draw;
     draw = function (svg, data, st, ch) {
         drawBase(svg, data, st, ch);
@@ -1276,7 +1152,7 @@
             var v = st.vals[e.i];
             var cx = L + (n <= 1 ? 0 : e.i * (W - L - R) / (n - 1));
             var cy = v === null ? H - B : T + (hi - v) * (H - T - B) / (hi - lo);   // tanpa nilai: titik di dasar grafik
-            var g = el('g', {class:'akt-ngdot', tabindex:0, role:'button', 'aria-label':'Part NG jam ' + data[e.i].t}, svg);
+            var g = el('g', {class:'akt-ngdot', 'data-i':e.i, tabindex:0, role:'button', 'aria-label':'Part NG jam ' + data[e.i].t}, svg);
             el('title', {}, g).textContent = 'NG · ' + jam(data[e.i].t) + ' · klik untuk lihat datum';
             el('circle', {cx:cx, cy:cy, r:9, fill:'transparent'}, g);
             el('circle', {cx:cx, cy:cy, r:4.5, fill:NGC, stroke:'#111820', 'stroke-width':1}, g);
