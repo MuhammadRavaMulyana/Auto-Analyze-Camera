@@ -79,10 +79,6 @@
             <option value="dark">Gelap</option>
             <option value="light">Terang</option>
         </select>
-        <span class="shift-pill" id="shift-pill" title="Shift berjalan">
-            <x-icon :name="$currentShift['shift'] === 1 ? 'sun' : 'moon'" :size="14"/>
-            <span>Shift {{ $currentShift['shift'] }}</span>
-        </span>
         <span class="clock" id="clock"><span class="clock-date"></span><span class="clock-time"></span></span>
         <div class="bell" style="position:relative">
             <button class="icon-btn" type="button" id="bell-btn" aria-label="Notifikasi temuan" aria-expanded="false">

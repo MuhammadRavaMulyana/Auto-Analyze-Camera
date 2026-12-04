@@ -30,7 +30,6 @@
         <select class="select sm" id="f-model"><option value="*">Semua model</option></select>
     </div>
     <span class="spacer"></span>
-    <a class="btn sm btn-primary" href="{{ route('monitoring.datum') }}"><x-icon name="activity" :size="15"/> Grafik Datum · PROG NO 38</a>
     <div class="field">
         <label>Export hasil grafik (periode ini)</label>
         <div style="display:flex;gap:6px">
