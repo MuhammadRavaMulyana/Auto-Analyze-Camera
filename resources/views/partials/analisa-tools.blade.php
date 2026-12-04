@@ -150,7 +150,7 @@
 .akt-lb{position:fixed;inset:0;z-index:99999;background:rgba(3,7,14,.93);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
 .akt-lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
 .akt-lb span{position:absolute;top:14px;left:20px;color:#e6edf3;font-size:15px;font-weight:700}
-@media (max-width:900px){.akt-body{grid-template-columns:minmax(0,1fr)}.akt-photo{height:260px}}
+@media (max-width:640px){.akt-body{grid-template-columns:minmax(0,1fr)}.akt-photo{height:260px}}
 /* ===== Klik garis merah NG -> lompat ke tool yang NG ===== */
 .akt-ngline{stroke:transparent;stroke-width:12;cursor:pointer;pointer-events:stroke}
 .akt-ngline:hover{stroke:rgba(255,107,107,.38)}
