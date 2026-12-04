@@ -1,5 +1,5 @@
 {{-- Analisa Kamera: grafik per tool (PROG NO 38). Data: public/data/prog38.csv atau public/data/prog38.json --}}
-<section class="akt" id="aktRoot" data-csv="{{ asset('data/prog38.csv') }}" data-json="{{ asset('data/prog38.json') }}" data-base="{{ asset('data') }}" data-list="{{ url('analisa-kamera/datasets') }}" data-csrf="{{ csrf_token() }}">
+<section class="akt" id="aktRoot" data-csv="{{ asset('data/prog38.csv') }}" data-json="{{ asset('data/prog38.json') }}" data-base="{{ asset('data') }}" data-list="{{ url('analisa-kamera/datasets') }}" data-csrf="{{ csrf_token() }}" data-img="{{ asset('tool-img') }}">
 @verbatim
     <div class="akt-up" id="aktUp">
         <div class="akt-up-head"><span class="akt-up-no">UP</span><span class="akt-up-ttl">UPLOAD CSV</span><span class="akt-up-line"></span></div>
@@ -154,6 +154,7 @@
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") !important;
     background-repeat:no-repeat !important;background-position:right 12px center !important}
 #aktDates select.akt-date-select option{background-color:#000;color:#fff}
+<<<<<<< HEAD
 /* ===== Upload CSV (otomatis 32 bit, disimpan di server) ===== */
 .akt-up{margin-bottom:18px}
 .akt-up-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
@@ -189,6 +190,42 @@
 .akt-up-bd.s-selesai{background:#22c55e;color:#04120a}
 .akt-up-bd.s-gagal{background:#ff6b6b;color:#240606}
 @media (max-width:900px){.akt-up-grid{grid-template-columns:minmax(0,1fr)}}
+=======
+
+/* ===== Zoom grafik (kiri) + foto tool (kanan) ===== */
+.akt-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,38vw,560px);gap:14px;align-items:stretch}
+.akt-body.no-photo{grid-template-columns:minmax(0,1fr)}
+.akt-left{min-width:0;display:flex;flex-direction:column;gap:8px}
+.akt-zbar{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--akt-mute);flex-wrap:wrap}
+.akt-zbar button{border:1px solid var(--akt-line);background:var(--akt-card);color:var(--akt-ink);border-radius:6px;min-width:28px;height:26px;padding:0 9px;font:inherit;font-weight:700;cursor:pointer}
+.akt-zbar button:hover{border-color:var(--akt-accent)}
+.akt-zbar .zp{min-width:46px;text-align:center;color:var(--akt-ink);font-variant-numeric:tabular-nums}
+.akt-zbar .zh{margin-left:auto;opacity:.7}
+.akt-zs{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding-bottom:2px}
+.akt-zs.is-z{cursor:grab}
+.akt-zs.is-drag{cursor:grabbing;user-select:none}
+.akt-zi{min-width:100%}
+.akt-photo{position:relative;min-height:220px;border:1px solid var(--akt-line);border-radius:10px;background:#070b10;overflow:hidden;cursor:zoom-in}
+.akt-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.akt-photo .cap{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;font-size:12px;font-weight:700;color:#e6edf3;background:linear-gradient(transparent,rgba(5,9,14,.9));pointer-events:none}
+.akt-lb{position:fixed;inset:0;z-index:99999;background:rgba(3,7,14,.93);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+.akt-lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+.akt-lb span{position:absolute;top:14px;left:20px;color:#e6edf3;font-size:15px;font-weight:700}
+@media (max-width:900px){.akt-body{grid-template-columns:minmax(0,1fr)}.akt-photo{height:260px}}
+/* ===== Klik garis merah NG -> lompat ke tool yang NG ===== */
+.akt-ngline{stroke:transparent;stroke-width:12;cursor:pointer;pointer-events:stroke}
+.akt-ngline:hover{stroke:rgba(255,107,107,.38)}
+.akt-jump{position:fixed;left:50%;bottom:calc(var(--marquee-h,0px) + 18px);transform:translateX(-50%);z-index:9992;width:min(640px,calc(100vw - 24px));
+  background:#1b0f12;border:2px solid var(--akt-red);border-radius:12px;padding:12px 14px;color:#fff;box-shadow:0 10px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:8px}
+.akt-jump[hidden]{display:none}
+.akt-jump .jt{font-size:15px;font-weight:800;color:#ffb4b4;padding-right:28px}
+.akt-jump .jb{font-size:14px;line-height:1.45;color:#f3e6e6}
+.akt-jump .jb b{color:#fff}
+.akt-jump .ja{display:flex;flex-wrap:wrap;gap:8px}
+.akt-jump button{border:1px solid var(--akt-red);background:#2a1519;color:#fff;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.akt-jump button:hover{background:#3a1c21}
+.akt-jump .jx{position:absolute;top:8px;right:8px;border:0;background:transparent;font-size:16px;padding:2px 8px}
+>>>>>>> dfe12b9605286c6a643130e38bdceb28a2cd16de
 </style>
 
 <script>
@@ -530,6 +567,96 @@
     // ===== Susun halaman =====
     var rendered = [], DATA = [];
 
+    // ===== Zoom grafik + foto tool =====
+    var IMG_BASE = (root.getAttribute('data-img') || '').replace(/\/$/, '') + '/';
+    // Foto yang tersedia (public/tool-img/<nama>.jpg). Tool tanpa foto otomatis tidak diberi kolom foto.
+    var PHOTOS = ['edge-position','front-edge-1','rear-edge-1','front-edge-2','rear-edge-2','front-edge-3','rear-edge-3','jig-edge',
+        'x-axis-front-in','x-axis-front-out','x-axis-rear-in','x-axis-rear-out','y-axis-width','rear-1','front-1','front-2','front-3','front-4',
+        'swash-to-jig','part-1','part-2','front-fail-out-1','front-fail-out-2','front-fail-out-3','front-fail-in-1','front-fail-in-2',
+        'front-fail-in-3','rear-fail-in-1','rear-fail-in-2','rear-fail-in-3','rear-fail-out-1','rear-fail-out-2','rear-fail-out-3'];
+    // Nama tool di web -> nama foto. (Di dokumen: X-AXIS FRONT 1/2, REAR 1/2 = FRONT IN/OUT, REAR IN/OUT.)
+    var PHOTO_ALIAS = {'x-axis-front-1':'x-axis-front-in', 'x-axis-front-2':'x-axis-front-out',
+                       'x-axis-rear-1':'x-axis-rear-in',   'x-axis-rear-2':'x-axis-rear-out'};
+    function photoSlug(name) {
+        var s = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        s = PHOTO_ALIAS[s] || s;
+        return PHOTOS.indexOf(s) >= 0 ? s : null;
+    }
+    var ZBAR = '<div class="akt-zbar"><button type="button" data-z="out" title="Zoom out">&minus;</button><span class="zp">100%</span>' +
+        '<button type="button" data-z="in" title="Zoom in">+</button><button type="button" data-z="reset" title="Kembali 100% (atau klik 2x grafik)">Reset</button>' +
+        '<span class="zh">Ctrl + scroll = zoom &middot; drag = geser</span></div>';
+    var Z_MIN = 1, Z_MAX = 16, Z_STEP = 1.5;
+    function redrawCard(card) {
+        rendered.forEach(function (r) { if (r.svg.closest('.akt-tool') === card) draw(r.svg, DATA, r.st, r.ch); });
+    }
+    function initZoom(card) {
+        var z = {k:1, zs:[], pct:card.querySelector('.zp')};
+        z.set = function (nk, ax, ref) {
+            nk = Math.max(Z_MIN, Math.min(Z_MAX, nk));
+            if (Math.abs(nk - z.k) < 0.001) return;
+            ref = ref || z.zs[0];
+            if (ax == null) ax = ref ? ref.clientWidth / 2 : 0;
+            var anchor = ref ? (ref.scrollLeft + ax) / z.k : 0;
+            z.k = nk;
+            z.zs.forEach(function (sc) { sc.firstElementChild.style.width = (nk * 100) + '%'; sc.classList.toggle('is-z', nk > 1); });
+            z.pct.textContent = Math.round(nk * 100) + '%';
+            var target = anchor * nk - ax;
+            z.zs.forEach(function (sc) { sc.scrollLeft = target; });
+            redrawCard(card);
+        };
+        z.add = function (sc) {
+            z.zs.push(sc);
+            var lock = false;
+            sc.addEventListener('scroll', function () {            // grafik dalam satu tool bergeser bersama
+                if (lock) return; lock = true;
+                z.zs.forEach(function (o) { if (o !== sc) o.scrollLeft = sc.scrollLeft; });
+                lock = false;
+            }, {passive:true});
+            sc.addEventListener('wheel', function (e) {            // Ctrl + scroll = zoom di posisi kursor
+                if (!(e.ctrlKey || e.metaKey)) return;
+                e.preventDefault();
+                z.set(z.k * (e.deltaY < 0 ? 1.25 : 1 / 1.25), e.clientX - sc.getBoundingClientRect().left, sc);
+            }, {passive:false});
+            var d = null;
+            sc.addEventListener('pointerdown', function (e) {      // drag = geser
+                if (z.k <= 1 || e.button !== 0) return;
+                d = {x:e.clientX, l:sc.scrollLeft}; sc.classList.add('is-drag'); sc.setPointerCapture(e.pointerId);
+            });
+            sc.addEventListener('pointermove', function (e) { if (d) sc.scrollLeft = d.l - (e.clientX - d.x); });
+            var end = function () { d = null; sc.classList.remove('is-drag'); };
+            sc.addEventListener('pointerup', end); sc.addEventListener('pointercancel', end);
+            sc.addEventListener('dblclick', function () { z.set(1); });
+        };
+        card.querySelector('.akt-zbar').addEventListener('click', function (e) {
+            var b = e.target.closest('button'); if (!b) return;
+            var a = b.getAttribute('data-z');
+            z.set(a === 'in' ? z.k * Z_STEP : a === 'out' ? z.k / Z_STEP : 1);
+        });
+        return z;
+    }
+    function openLightbox(src, title) {
+        var box = document.createElement('div'); box.className = 'akt-lb';
+        box.innerHTML = '<span></span><img alt="">';
+        box.firstChild.textContent = title; box.lastChild.src = src;
+        var close = function () { box.remove(); document.removeEventListener('keydown', onKey); };
+        var onKey = function (e) { if (e.key === 'Escape') close(); };
+        box.addEventListener('click', close); document.addEventListener('keydown', onKey);
+        document.body.appendChild(box);
+    }
+    function addPhoto(card, name) {
+        var body = card.querySelector('.akt-body'), slug = photoSlug(name);
+        if (!slug || !IMG_BASE.length) { body.classList.add('no-photo'); return; }
+        var src = IMG_BASE + slug + '.jpg';
+        var fig = document.createElement('div'); fig.className = 'akt-photo'; fig.title = 'Klik untuk memperbesar';
+        var img = new Image(); img.alt = 'Foto tool ' + name; img.loading = 'lazy';
+        img.onerror = function () { fig.remove(); body.classList.add('no-photo'); };
+        img.src = src;
+        var cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = name;
+        fig.appendChild(img); fig.appendChild(cap);
+        fig.addEventListener('click', function () { openLightbox(src, name); });
+        body.appendChild(fig);
+    }
+
     // ===== Panel (dipakai untuk detail part NG) =====
     var panel = document.getElementById('aktPanel'), back = document.getElementById('aktBack');
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
@@ -551,9 +678,10 @@
             card.innerHTML = '<div class="akt-tool-head"><span class="akt-no">' + String(ti + 1).padStart(2, '0') + '</span>' +
                 '<h3 class="akt-name"></h3>' +
                 '<span class="akt-codes">' + codes + '</span></div>' +
-                '<div class="akt-row" style="--n:' + nG + '"></div>';
+                '<div class="akt-body"><div class="akt-left">' + ZBAR + '<div class="akt-row" style="--n:' + nG + '"></div></div></div>';
             card.querySelector('.akt-name').textContent = tool.name;
             var row = card.querySelector('.akt-row');
+            var zoom = initZoom(card); addPhoto(card, tool.name);
             tool.charts.forEach(function (ch) {
                 var st = analyse(data, ch, det);
                 var box = document.createElement('div');
@@ -565,7 +693,9 @@
                 box.innerHTML = '<div class="akt-chart-head"><span class="akt-chart-title"></span><span class="akt-chart-code">' + ch.code + '</span></div>' +
                     '<div class="akt-chart-stat">' + stat + '</div>';
                 box.querySelector('.akt-chart-title').textContent = ch.label;
-                var svg = el('svg', {class:'akt-svg', preserveAspectRatio:'none'}, box);
+                var zs = document.createElement('div'), zi = document.createElement('div');
+                zs.className = 'akt-zs'; zi.className = 'akt-zi'; zs.appendChild(zi); box.appendChild(zs); zoom.add(zs);
+                var svg = el('svg', {class:'akt-svg', preserveAspectRatio:'none'}, zi);
                 row.appendChild(box);
                 ch.tool = tool.name; ch.st = st;
                 rendered.push({svg:svg, st:st, ch:ch});
@@ -1197,10 +1327,79 @@
         panel.querySelector('.akt-p-close').addEventListener('click', closePanel);
     }
 
+    // ===== Klik garis merah putus-putus: lompat ke grafik tool yang NG + jelaskan dengan bahasa sederhana =====
+    var jumpBox = document.createElement('div');
+    jumpBox.className = 'akt-jump'; jumpBox.hidden = true; jumpBox.setAttribute('role', 'status');
+    document.body.appendChild(jumpBox);
+    var jumpTimer;
+    function hideJump() { jumpBox.hidden = true; clearTimeout(jumpTimer); }
+    document.addEventListener('keydown', function (k) { if (k.key === 'Escape' && !jumpBox.hidden) hideJump(); });
+    function goToNg(e, tool) {
+        tip.hidden = true;
+        var side = e.sides.filter(function (s) { return s.tool === tool; })[0] || e.sides[0];
+        var r = ngChart(side.tool);
+        if (r) {
+            if (r.svg.closest('.akt-tool').style.display === 'none') {
+                var all = root.querySelector('#aktCount .akt-chip[data-f="all"]'); if (all) all.click();
+            }
+            var box = r.svg.closest('.akt-chart');
+            box.scrollIntoView({behavior:'smooth', block:'center'});
+            var dot = r.svg.querySelector('.akt-ngdot[data-i="' + e.i + '"]');
+            var zs = r.svg.closest('.akt-zs');             // kalau grafik sedang di-zoom, geser ke titik NG
+            if (dot && zs && zs.scrollWidth > zs.clientWidth + 2) {
+                zs.scrollLeft = (+dot.querySelector('circle').getAttribute('cx')) - zs.clientWidth / 2;
+            }
+            box.classList.add('akt-flash');
+            if (dot) dot.classList.add('akt-pulse');
+            setTimeout(function () { box.classList.remove('akt-flash'); if (dot) dot.classList.remove('akt-pulse'); }, 4500);
+        }
+        return;
+        var h = '<button type="button" class="jx" data-j="x" aria-label="Tutup">✕</button>' +
+            '<div class="jt">⚠ Part NG jam ' + esc(jam(DATA[e.i].t)) + '</div><div class="jb">' +
+            e.sides.map(function (s) {
+                return 'Tool yang NG: <b>' + esc(s.side + ' · ' + s.tool) + '</b> (AI Classification menilai <b>Fail</b>, skor ' + esc(fmt(s.score)) + ').';
+            }).join('<br>') +
+            '<br>Garis merah putus-putus di grafik lain menandai jam yang sama, yaitu jam saat part ini NG.' +
+            (r ? '' : '<br><i>Grafik AI tool ini tidak tersedia di susunan data ini.</i>') + '</div><div class="ja">' +
+            e.sides.map(function (s) {
+                return '<button type="button" data-j="go" data-tool="' + esc(s.tool) + '">Ke grafik ' + esc(s.tool) + '</button>';
+            }).join('') + '<button type="button" data-j="an">Lihat analisa datum</button></div>';
+        jumpBox.innerHTML = h; jumpBox.hidden = false;
+        jumpBox._e = e;
+        clearTimeout(jumpTimer); jumpTimer = setTimeout(hideJump, 30000);
+    }
+    jumpBox.addEventListener('click', function (ev) {
+        var b = ev.target.closest ? ev.target.closest('[data-j]') : null; if (!b) return;
+        var a = b.getAttribute('data-j');
+        if (a === 'x') hideJump();
+        else if (a === 'go') goToNg(jumpBox._e, b.getAttribute('data-tool'));
+        else if (a === 'an') { hideJump(); openNgPart(jumpBox._e); }
+    });
+    function showNgLineTip(ev, e) {
+        tip.innerHTML = '<b>Part NG · ' + esc(jam(DATA[e.i].t)) + '</b><br>' +
+            e.sides.map(function (s) { return esc(s.side + ' · ' + s.tool) + ' NG'; }).join('<br>') +
+            '<br><u>Klik untuk lompat ke grafik tool yang NG</u>';
+        tip.hidden = false;
+        var tx = ev.clientX + 14, ty = ev.clientY + 14;
+        if (tx + tip.offsetWidth > window.innerWidth - 8) tx = ev.clientX - tip.offsetWidth - 14;
+        tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+    }
+
     // ===== Titik NG (merah) di grafik AI milik tool yang menilai part NG =====
     var drawBase = draw;
     draw = function (svg, data, st, ch) {
         drawBase(svg, data, st, ch);
+        if (SUM && SUM.s && SUM.s.list && SUM.s.list.length) {       // area klik di garis merah putus-putus
+            var cw = svg.clientWidth || 300, cn = st.vals.length;
+            SUM.s.list.forEach(function (e) {
+                if (e.i >= cn) return;
+                var xx = 44 + (cn <= 1 ? 0 : e.i * (cw - 44 - 6) / (cn - 1));
+                var ln = el('line', {class:'akt-ngline', 'data-i':e.i, x1:xx, x2:xx, y1:8, y2:150}, svg);
+                ln.addEventListener('mousemove', function (ev) { showNgLineTip(ev, e); });
+                ln.addEventListener('mouseleave', function () { tip.hidden = true; });
+                ln.addEventListener('click', function () { goToNg(e); });
+            });
+        }
         if (!SUM || !SUM.s || LAYOUT !== 'duo') return;
         var ok = st.vals.filter(function (v) { return v !== null; });
         if (!ok.length) return;
