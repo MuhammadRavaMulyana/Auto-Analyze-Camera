@@ -61,5 +61,18 @@ return [
         'version' => env('UI_VERSION', 'Version 1.0'),
         'operator' => env('UI_OPERATOR', 'P.E Line 4'),
         'line' => env('UI_LINE', 'Line 4'),
+
+        /*
+        | Panel yang boleh tampil. Disembunyikan (false) atas permintaan saat presentasi,
+        | kodenya tetap ada -- cukup ubah ke true (atau isi .env) untuk menampilkannya lagi.
+        */
+        'show_operator' => (bool) env('UI_SHOW_OPERATOR', false),
+        'panels' => [
+            'batch_summary' => (bool) env('UI_PANEL_BATCH_SUMMARY', false),   // kartu "Ringkasan upload" (judul batch + angka)
+            'data_alerts' => (bool) env('UI_PANEL_DATA_ALERTS', false),       // kartu "Peringatan data"
+            'serial_per_date' => (bool) env('UI_PANEL_SERIAL_PER_DATE', false), // tabel "Serial per tanggal QR"
+            'file_results' => (bool) env('UI_PANEL_FILE_RESULTS', false),     // tabel "Hasil per file" (tetap muncul bila ada file perlu tindakan)
+            'drill' => (bool) env('UI_PANEL_DRILL', false),                   // panel "Drill per kode"
+        ],
     ],
 ];

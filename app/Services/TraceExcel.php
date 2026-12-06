@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
  */
 class TraceExcel
 {
-    private const LOGS = ['Barcode (Log 0)', 'Request (Log 1)', 'Proses (Log 2)', 'Completed (Log 3)'];
+    private const LOGS = ['Barcode (Log 0)', 'Request (Log 1)', 'Completed (Log 2)', 'Proses (Log 3)'];
 
     private const VERDICT = ['green' => 'HIJAU', 'yellow' => 'KUNING', 'red' => 'MERAH', 'none' => '-'];
 

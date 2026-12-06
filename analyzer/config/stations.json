@@ -83,18 +83,18 @@
     },
     {
       "no": 2,
-      "label": "Proses (Log 2)",
-      "short": "Proses",
-      "letter": "P",
+      "label": "Completed (Log 2)",
+      "short": "Completed",
+      "letter": "C",
       "titles": [
         "COMPLETE"
       ]
     },
     {
       "no": 3,
-      "label": "Completed (Log 3)",
-      "short": "Completed",
-      "letter": "C",
+      "label": "Proses (Log 3)",
+      "short": "Proses",
+      "letter": "P",
       "titles": [
         "WEIGHT1",
         "TIGHTENING",
@@ -106,7 +106,7 @@
     }
   ],
   "rename": {
-    "_comment": "Nama standar: {POS}_MC{log}_{huruf}_{yymmdd}[_{hhmmss}][-{n}].ext  contoh log004_Request_261124 di folder PRV/log1 -> PRV_MC1_R_261124",
+    "_comment": "Nama standar: {POS}_MC{log}_{huruf}_{yymmdd}[_{hhmmss}][-{n}].ext  (huruf: B Barcode, R Request, C Completed = log 2, P Proses = log 3) contoh log004_Request_261124 di folder PRV/log1 -> PRV_MC1_R_261124",
     "pattern": "{pos}_MC{log}_{letter}_{date}"
   },
   "ignored_folders": [
@@ -140,11 +140,11 @@
     },
     "23": {
       "status": "tanpa_serial",
-      "note": "Program Weight 2 Completed (Data_fin_wei) memang tidak mengeluarkan serial number (by design). File ada, tetapi tidak bisa dicocokkan per serial."
+      "note": "Program Weight 2 log 3 / Proses (Data_fin_wei) memang tidak mengeluarkan serial number (by design). File ada, tetapi tidak bisa dicocokkan per serial."
     },
     "33": {
       "status": "tanpa_serial",
-      "note": "Program kamera Bolt Through Completed memang tidak mengeluarkan serial number (by design). File ada, tetapi tidak bisa dicocokkan per serial."
+      "note": "Program kamera Bolt Through log 3 / Proses memang tidak mengeluarkan serial number (by design). File ada, tetapi tidak bisa dicocokkan per serial."
     },
     "50": {
       "status": "belum_aktif",

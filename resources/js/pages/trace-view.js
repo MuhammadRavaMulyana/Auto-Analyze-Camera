@@ -5,6 +5,20 @@
 import { $, append, clear, el, icon } from '../lib/dom.js';
 import { fmtInt } from '../lib/format.js';
 import { openModal } from '../lib/ui.js';
+import { downloadFile } from './download.js';
+
+/** Nama file standar yang bisa diklik untuk langsung mengunduh file CSV-nya (bukti mentah). */
+export function stdFileLink(name, fileId) {
+    if (!name) return '–';
+    if (!fileId) return el('span', { class: 'std-name' }, name);
+    const a = el('button', { type: 'button', class: 'std-dl', title: `Unduh ${name} (file standar hasil rename)` },
+        icon('download', 12), el('span', {}, name));
+    a.addEventListener('click', (e) => {
+        e.stopPropagation();
+        downloadFile(`/api/trace/files/${fileId}/download`, `Menyiapkan ${name}…`);
+    });
+    return a;
+}
 
 export const Q_LABEL = { green: 'Good', yellow: 'Diulang → OK', red: 'NG lolos', none: 'Tidak ada data' };
 export const Q_LONG = {
@@ -164,7 +178,8 @@ export function openCodePopup(t, code) {
                 el('td', {}, e.value !== null && e.value !== undefined ? `${num(e.value)}${e.label ? ` (${e.label})` : ''}` : '–'),
                 el('td', {}, num(e.lower)), el('td', {}, num(e.upper)),
                 el('td', {}, e.judgement ? el('span', { class: `qchip ${e.judgement === 'NG' ? 'q-red' : 'q-green'}` }, e.judgement) : '–'),
-                el('td', {}, e.gap_prev !== null && e.gap_prev !== undefined ? dur(e.gap_prev) : '–'), el('td', { class: 'std-name' }, e.file || '–')))))));
+                el('td', {}, e.gap_prev !== null && e.gap_prev !== undefined ? dur(e.gap_prev) : '–'),
+                el('td', {}, stdFileLink(e.file, e.file_id))))))));
         if (ev.length > 1) {
             body.append(el('div', { class: 'pop-total' }, `Kesimpulan: ${ev.length} cycle di kode ${c.code}, total jeda cycle 1 → ${ev.length} = ${dur(c.total_gap)}`,
                 ev.length > 2 ? ` (${ev.slice(1).map((e) => `${e.cycle - 1}→${e.cycle}: ${dur(e.gap_prev)}`).join(', ')})` : '', '.'));
@@ -319,13 +334,13 @@ export function weightPanel(t, { compact = false } = {}) {
         el('thead', {}, el('tr', {}, el('th', {}, 'Timbangan final (log 3)'), ...cyc.map((i) => el('th', {}, `Cycle ${i + 1}`)), el('th', {}, 'Selisih antar cycle (log yang sama)'))),
         el('tbody', {}, row(w.W1), row(w.W2), cross));
     return el('div', { class: `wpanel${compact ? ' compact' : ''}` },
-        el('div', { class: 'pop-sec' }, 'Selisih timbangan final — Weight 1 log 3 & Weight 2 log 3 (Completed)'),
+        el('div', { class: 'pop-sec' }, 'Selisih timbangan final — Weight 1 log 3 & Weight 2 log 3 (Proses)'),
         el('div', { class: 'table-wrap' }, tbl),
         compact ? null : el('ul', { class: 'resume-list' }, w.lines.map((l) => el('li', {}, l))));
 }
 
 /* ------------------------------------------------------------------ tabel tracking (bagian 02 & 03) */
-const LOG_LABELS = ['Barcode (Log 0)', 'Request (Log 1)', 'Proses (Log 2)', 'Completed (Log 3)'];
+const LOG_LABELS = ['Barcode (Log 0)', 'Request (Log 1)', 'Completed (Log 2)', 'Proses (Log 3)'];
 
 export function buildTrackingTable(d, { positions, onSerial, startNo = 1 }) {
     const multi = d.all_dates || (d.summary?.dates ?? 1) > 1;

@@ -147,7 +147,7 @@ sebelumnya (min. 200 part, shift yang sama untuk analisa per shift); bila belum 
 
 Standar ada di `analyzer/config/stations.json` (dibaca Python **dan** Laravel; tabel `trace_stations` diisi dari sini).
 
-| Pos (urutan alur) | Log 0 Barcode | Log 1 Request | Log 2 Proses | Log 3 Completed | Catatan log 3 |
+| Pos (urutan alur) | Log 0 Barcode | Log 1 Request | Log 2 Completed | Log 3 Proses | Catatan log 3 |
 |---|---|---|---|---|---|
 | Weight 1     | 10 | 11 | 12 | 13 | `WEIGHT1` — DC CODE, WEIGHT, serial (tanpa mmdd → tanggal diambil dari log pos yang sama) |
 | Weight 2     | 20 | 21 | 22 | 23 | `Data_fin_wei` — hanya kolom Timbagnan, **tanpa serial** |
@@ -156,7 +156,9 @@ Standar ada di `analyzer/config/stations.json` (dibaca Python **dan** Laravel; t
 | Empty Weight | 50 | 51 | 52 | 53 | belum ada contoh file |
 
 * **Identitas barang** = tanggal QR (`yyyy` + `mmdd` di log) + serial 4 digit (serial reset tiap hari). DC code = atribut.
-* **Nama standar**: `{POS}_MC{log}_{B|R|P|C}_{yymmdd}` — contoh `log004_Request_261124.csv` di folder `PRV/log1`
+* **Nama log mesin** (nama di mesin memang tertukar dengan dugaan awal): log 0 **Barcode**, log 1 **Request**,
+  log 2 **Completed** (file berjudul `Complete`), log 3 **Proses** (`WEIGHT1`, `Tightening`, `Data_fin_wei`, …).
+* **Nama standar**: `{POS}_MC{log}_{B|R|C|P}_{yymmdd}` (huruf = log 0 B, 1 R, 2 C, 3 P) — contoh `log004_Request_261124.csv` di folder `PRV/log1`
   → `PRV_MC1_R_261124.csv`. Bila nama sudah dipakai file lain: akhiran jam (`_095928`) atau `-2`. File standar
   disimpan di `storage/app/private/trace/standar/{POS}/` dengan kolom tambahan `kode` di paling kanan;
   file asli tetap disimpan di `storage/app/private/trace/batch_{id}/raw/`.
@@ -203,12 +205,21 @@ Cycle di 1 pos dihitung ulang setiap kali log yang sama muncul lagi (urutan log 
 1 detik sesudah log3). Selisih yang dihitung: antar cycle di 1 log (klik kotak kode), antar log di 1 pos (klik kotak
 pos), antar pos (tombol *Selisih antar pos & resume lengkap*). Nilai ≥ 65000 ditandai tidak wajar (error/overflow).
 
-**Selisih timbangan final (log 3 / Completed)** — `TraceAnalyzer::weights()`: Weight 1 log 3 (kode 13) & Weight 2 log 3
+**Selisih timbangan final (log 3 / Proses)** — `TraceAnalyzer::weights()`: Weight 1 log 3 (kode 13) & Weight 2 log 3
 (kode 23). Dalam 1 log: cycle n − cycle n-1 (2 cycle → c2−c1; 3 cycle → c2−c1 & c3−c2). Antar weight: selalu
 **Weight 2 cycle n − Weight 1 cycle n**. Bila jumlah cycle tidak sama (mis. W1 2 cycle, W2 1 cycle) cycle yang tidak
 berpasangan ditandai **HOLD** (bahan analisa). W2 log 3 saat ini tanpa serial (program kamera), jadi W2 − W1 tertulis
 "belum bisa dihitung" sampai datanya ada. Tampil di panel bawah alur tracing, pop-up kode 13/23, pop-up antar pos,
 kolom *Selisih timbangan* di tabel Data Logging & Excel, dan resume checksheet.
+
+**Panel yang disembunyikan untuk presentasi** (`config/camera.php` → `ui`): kartu *Ringkasan upload*, *Peringatan data*,
+*Serial per tanggal QR*, *Hasil per file*, *Drill per kode*, dan identitas operator di pojok kanan atas. Kodenya tetap ada —
+set `UI_PANEL_BATCH_SUMMARY` / `UI_PANEL_DATA_ALERTS` / `UI_PANEL_SERIAL_PER_DATE` / `UI_PANEL_FILE_RESULTS` /
+`UI_PANEL_DRILL` / `UI_SHOW_OPERATOR` ke `true` di `.env` untuk menampilkannya lagi. *Hasil per file* tetap muncul
+otomatis bila ada file berstatus **Perlu pilih pos** / **Gagal**, supaya tidak ada pekerjaan yang tersembunyi.
+
+**Nama file standar bisa diklik** di pop-up kode & tabel detail per kode → langsung mengunduh CSV standar file itu
+(`GET /api/trace/files/{id}/download`) sebagai bukti mentah di balik angka yang ditampilkan.
 
 **Status log di mesin** (`stations.json` → `availability`): kode 21 = sedang diperbaiki di mesin; kode 50–53 =
 Empty Weight belum aktif; kode 23 & 33 = program tidak mengeluarkan serial (by design). Ditampilkan sebagai catatan,

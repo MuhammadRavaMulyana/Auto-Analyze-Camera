@@ -149,6 +149,14 @@ body.sidebar-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
     font-weight: 900; font-style: italic; font-size: 24px; letter-spacing: -.02em; line-height: 1;
     background: linear-gradient(180deg, #60a5fa, #1d4ed8); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
+/* wordmark TACI (komponen <x-brand-logo/>) */
+.brand-mark { display: block; width: auto; --taci-blue: #2b8ae8; --taci-red: #e8382c; }
+[data-theme="light"] .brand-mark { --taci-blue: #0a63c9; --taci-red: #e2231a; }
+.brand-mark .bm-t {
+    font-family: "Arial Black", "Arial Bold", Gadget, Arial, Helvetica, sans-serif;
+    font-weight: 900; font-style: italic; font-size: 38px; letter-spacing: -1.5px; fill: var(--taci-blue);
+}
+.brand-mark .bm-red { fill: var(--taci-red); }
 .brand-x { color: var(--ink); font-weight: 700; }
 .brand-sub { font-weight: 900; font-size: 12px; letter-spacing: .06em; color: var(--ink); }
 .brand-ver { font-size: 11px; font-weight: 900; color: var(--yellow); padding-left: 64px; }
@@ -191,6 +199,7 @@ body.sidebar-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .grid-main-side { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.grid-main-side.solo { grid-template-columns: minmax(0, 1fr); }  /* kolom samping disembunyikan */
 .grid-chart-hist { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 1350px) {
     .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -28,7 +28,7 @@
     <div class="sidebar-head">
         <div class="brand">
             <div class="brand-row">
-                <span class="brand-logo">{{ $ui['brand'] }}</span>
+                <x-brand-logo :size="26"/>
                 <span class="brand-x">×</span>
                 <span class="brand-sub">{{ $ui['brand_sub'] }}</span>
             </div>
@@ -70,7 +70,7 @@
     <div class="topbar-left">
         <button class="icon-btn" type="button" data-sidebar-open aria-label="Buka menu"><x-icon name="menu" :size="22"/></button>
         <a href="{{ route('home') }}" class="brand-mini">
-            <span class="brand-logo">{{ $ui['brand'] }}</span><span class="brand-x">×</span><span class="brand-sub">{{ $ui['brand_sub'] }}</span>
+            <x-brand-logo :size="22"/><span class="brand-x">×</span><span class="brand-sub">{{ $ui['brand_sub'] }}</span>
         </a>
     </div>
     <div class="topbar-title">{{ $title ?? 'Camera Auto Analysis' }}</div>
@@ -90,11 +90,14 @@
                 <div id="bell-list"><div class="dropdown-empty">Memuat…</div></div>
             </div>
         </div>
+        {{-- identitas operator disembunyikan saat presentasi; aktifkan lagi lewat UI_SHOW_OPERATOR=true --}}
+        @if ($ui['show_operator'] ?? false)
         <div class="user-chip">
             <span class="avatar">{{ mb_strtoupper($initials) }}</span>
             <span class="user-name">{{ $ui['operator'] }}</span>
             <x-icon name="chevron-down" :size="16"/>
         </div>
+        @endif
     </div>
 </header>
 

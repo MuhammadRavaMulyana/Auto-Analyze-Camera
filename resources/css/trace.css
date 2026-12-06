@@ -15,6 +15,14 @@
 .file-results .tbl td { white-space: nowrap; }
 .file-results .tbl td.wrap { white-space: normal; min-width: 260px; }
 .std-name { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--ink); }
+/* nama file standar yang bisa diklik untuk mengunduh file mentahnya */
+.std-dl {
+    display: inline-flex; align-items: center; gap: 5px; max-width: 100%; cursor: pointer;
+    font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--blue, #3b82f6);
+    background: none; border: 0; border-bottom: 1px dashed currentColor; padding: 1px 0; margin-right: 8px;
+}
+.std-dl:hover, .std-dl:focus-visible { color: var(--green, #22c55e); border-bottom-style: solid; }
+.std-dl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .orig-name { font-size: 11.5px; color: var(--muted); }
 .code-badge {
     display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 22px; padding: 0 6px; border-radius: 6px;

@@ -2,7 +2,7 @@
 
 Standar (analyzer/config/stations.json):
   kode = pos (Weight 1=10, Weight 2=20, Camera BT=30, PRV=40, Empty Weight=50) + nomor log (0..3)
-  log 0 Barcode (QR_READ) | log 1 Request | log 2 Proses (file "Complete") | log 3 Completed (WEIGHT1, Tightening, ...)
+  log 0 Barcode (QR_READ) | log 1 Request | log 2 Completed (file "Complete") | log 3 Proses (WEIGHT1, Tightening, ...)
 
 Untuk setiap file yang diupload engine ini:
   1. membaca tabel log mesin (CSV / TXT / XLSX / XLSM; baris judul + header "DATA No, DATE, TIME, ...")

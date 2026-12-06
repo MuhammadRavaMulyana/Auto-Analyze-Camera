@@ -1,10 +1,17 @@
 @extends('layouts.app', ['title' => 'Upload & Logging Data Mesin', 'page' => 'upload'])
 
+@php
+    // panel yang boleh tampil (config/camera.php -> ui.panels). Disembunyikan untuk presentasi, bukan dihapus.
+    $panels = $ui['panels'] ?? [];
+@endphp
+@push('data')
+<script>window.TRACE_PANELS = @json($panels);</script>
+@endpush
 @section('content')
 <section class="panel">
     {{-- ======================================================= 01 UPLOAD --}}
     <x-section num="01" title="Upload Log Mesin"/>
-    <div class="grid-main-side up-top">
+    <div class="grid-main-side up-top {{ ($panels['batch_summary'] ?? true) ? '' : 'solo' }}">
         <div>
             <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Tarik folder atau file log mesin ke sini">
                 <span class="glow-box acc-orange"><x-icon name="upload-cloud" :size="52" :stroke="1.8"/></span>
@@ -19,7 +26,7 @@
                 </div>
                 <div class="dz-hint">Pos &amp; log dikenali otomatis dari <b>isi file</b>, <b>nama file</b>, lalu nama folder; tanggal diambil dari
                     kolom <b>yyyy / mmdd</b> di dalam excel-nya, <u>bukan</u> dari nama folder. File di-rename ke standar
-                    <b>POS_MC{log}_{B|R|P|C}_yymmdd</b> dan diberi kolom <b>kode</b> (10–53) sebelum masuk database.</div>
+                    <b>POS_MC{log}_{B|R|C|P}_yymmdd</b> dan diberi kolom <b>kode</b> (10–53) sebelum masuk database.</div>
                 <div class="dz-hint">Jadi <b>tidak perlu</b> membuat folder per tanggal — drag &amp; drop apa adanya sudah benar. Yang masih dibutuhkan hanya
                     <b>satu tingkat folder pos</b> (mis. <i>01.Weight 1</i>), karena log 0/1/2 ditulis mesin sama persis di semua pos. Kalau folder posnya tidak ada,
                     semua filenya bisa ditetapkan sekaligus lewat panel <b>“Tetapkan pos sekaligus”</b> di bawah.</div>
@@ -31,7 +38,9 @@
                 <div class="bar"><span id="up-bar"></span></div>
             </div>
         </div>
-        <div class="card" id="batch-summary">
+        {{-- Ringkasan upload disembunyikan saat presentasi (tetap dirender, hanya tidak tampil);
+             aktifkan lagi lewat UI_PANEL_BATCH_SUMMARY=true --}}
+        <div class="card {{ ($panels['batch_summary'] ?? true) ? '' : 'hidden' }}" id="batch-summary">
             <div class="empty-state" style="padding:26px 10px">
                 <span class="glow-box acc-slate"><x-icon name="file-text" :size="34"/></span>
                 <h4>Ringkasan upload</h4>
@@ -68,7 +77,8 @@
     </div>
     <div id="trace-result" style="margin-top:16px"></div>
 
-    <div class="card" style="margin-top:16px">
+    {{-- Drill per kode disembunyikan saat presentasi; aktifkan lagi lewat UI_PANEL_DRILL=true --}}
+    <div class="card {{ ($panels['drill'] ?? true) ? '' : 'hidden' }}" style="margin-top:16px">
         <div class="card-head">
             <div><div class="card-title"><x-icon name="filter" :size="16"/> Drill per kode</div>
                 <div class="card-sub">Klik kode untuk melihat serial yang tercatat (atau tidak tercatat) di pos &amp; log tersebut</div></div>

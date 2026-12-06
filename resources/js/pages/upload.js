@@ -5,7 +5,7 @@ import { fmtBytes, fmtDT, fmtInt } from '../lib/format.js';
 import { closeModal, confirmDialog, openModal, toast } from '../lib/ui.js';
 import { initChecksheet } from './checksheet.js';
 import { downloadFile } from './download.js';
-import { buildTrackingTable, kindLegend, notFoundNote, openBetweenPopup, qLegend, renderFlow, weightPanel } from './trace-view.js';
+import { buildTrackingTable, kindLegend, notFoundNote, openBetweenPopup, qLegend, renderFlow, stdFileLink, weightPanel } from './trace-view.js';
 
 const ALLOWED = ['csv', 'txt', 'xlsx', 'xlsm'];
 const CHUNK_FILES = 15;
@@ -15,6 +15,10 @@ const FILE_STATUS = {
     ok: ['chip-ok', 'Masuk'], tanpa_serial: ['chip-okstar', 'Tanpa serial'], butuh_pos: ['chip-ng', 'Pilih pos'],
     gagal: ['chip-ng', 'Gagal'], diabaikan: ['chip-muted', 'Dilewati'], uploaded: ['chip-muted', 'Antri'],
 };
+
+/** Panel yang boleh tampil (config/camera.php -> ui.panels). Disembunyikan untuk presentasi, kodenya tetap ada. */
+const PANELS = typeof window !== 'undefined' && window.TRACE_PANELS ? window.TRACE_PANELS : {};
+const showPanel = (key) => PANELS[key] !== false;
 
 let META = { positions: [], stations: [], dates: [], counts: {} };
 let busy = false;
@@ -40,7 +44,7 @@ async function loadMeta(date) {
     // legenda kode
     const leg = clear($('#code-legend'));
     for (const p of META.positions) {
-        append(leg, el('span', {}, el('b', {}, `${p.name}: `), [0, 1, 2, 3].map((n) => `${p.base + n} `).join(''), '(log 0 Barcode · 1 Request · 2 Proses · 3 Completed)'));
+        append(leg, el('span', {}, el('b', {}, `${p.name}: `), [0, 1, 2, 3].map((n) => `${p.base + n} `).join(''), '(log 0 Barcode · 1 Request · 2 Completed · 3 Proses)'));
     }
     leg.append(el('div', { style: { width: '100%', marginTop: '6px' } }, el('b', {}, 'Warna kotak kode:'), qLegend()),
         el('div', { style: { width: '100%', marginTop: '6px' } }, el('b', {}, 'Kalau kotak kosong, ada 3 kemungkinan:'), kindLegend()));
@@ -281,7 +285,7 @@ function renderBatch(b) {
     const detail = clear($('#batch-detail'));
     detail.append(el('div', { class: 'card' }, el('div', { class: 'card-sub', style: { marginBottom: '6px' } }, 'Pos & log yang terbaca (kode standar)'), coverageGrid(s)));
     const known = new Set(META.stations.filter((x) => x.availability && x.availability !== 'aktif').map((x) => x.code));
-    if (s.alerts?.length) {
+    if (s.alerts?.length && showPanel('data_alerts')) {
         const real = s.alerts.filter((a) => !(a.code && known.has(a.code)));
         const info = s.alerts.filter((a) => a.code && known.has(a.code));
         detail.append(el('div', { class: 'card' }, el('div', { class: 'card-sub', style: { marginBottom: '6px' } }, `Peringatan data (${real.length})`),
@@ -289,7 +293,7 @@ function renderBatch(b) {
                 info.length ? el('details', { class: 'rules', style: { marginTop: '8px' } }, el('summary', { class: 'note' }, `${info.length} catatan status log mesin (perbaikan / belum aktif / tanpa serial by design)`),
                     alertList(info.map((a) => ({ ...a, level: 'muted', tag: `kode ${a.code}` })))) : null)));
     }
-    if (s.per_date?.length) {
+    if (s.per_date?.length && showPanel('serial_per_date')) {
         detail.append(el('div', { class: 'card' }, el('div', { class: 'card-sub', style: { marginBottom: '6px' } }, 'Serial per tanggal QR (klik untuk buka tabel)'),
             el('div', { class: 'table-wrap', style: { maxHeight: '320px' } }, el('table', { class: 'tbl' },
                 el('thead', {}, el('tr', {}, el('th', {}, 'Tanggal QR'), el('th', { class: 'r' }, 'Serial'), el('th', { class: 'r' }, 'Shift 1'), el('th', { class: 'r' }, 'Shift 2'))),
@@ -354,6 +358,10 @@ function renderFiles(b) {
     const action = files.filter((f) => ['butuh_pos', 'gagal'].includes(f.status));
     const used = files.filter((f) => ['ok', 'tanpa_serial'].includes(f.status));
     const ignored = files.filter((f) => f.status === 'diabaikan');
+    // panel disembunyikan untuk presentasi, tetapi tetap muncul kalau ada file yang perlu tindakan
+    // (pilih pos / gagal) supaya tidak ada pekerjaan yang tersembunyi.
+    box.classList.toggle('hidden', !showPanel('file_results') && !action.length);
+    if (!showPanel('file_results') && action.length) fileFilter = 'action';
     if (!action.length && fileFilter === 'action') fileFilter = 'used';
     const tabs = el('div', { class: 'tabs' },
         [['action', `Perlu tindakan (${action.length})`], ['used', `File masuk (${used.length})`], ['ignored', `Dilewati (${ignored.length})`]].map(([k, t]) => {
@@ -632,11 +640,13 @@ async function renderTrace(t) {
         const times = el('div', { class: 'times' }, c.events.length ? c.events.map((e) => el('span', { class: `time-chip ${!e.clock_ok ? 'bad' : e.judgement === 'NG' ? 'ng' : ''}`, title: e.clock_ok ? e.at : `${e.at} (jam mesin salah)` }, e.clock_ok ? e.time : `${e.at.slice(0, 10)} ${e.time}`)) : '–');
         const meas = c.events.filter((e) => e.value !== null && e.value !== undefined)
             .map((e) => `${e.value}${e.upper !== null && e.upper !== undefined ? ` (${e.lower}–${e.upper}) ${e.judgement}` : ''}`).join(', ');
-        const files = [...new Set(c.events.map((e) => e.file))].join(', ');
+        const seen = new Set();
+        const files = c.events.filter((e) => e.file && !seen.has(e.file) && seen.add(e.file))
+            .map((e, i) => [i ? ' ' : null, stdFileLink(e.file, e.file_id)]);
         return el('tr', { class: c.events.length ? '' : 'dim' },
             el('td', {}, el('span', { class: `qbox q-${c.n ? c.quality : 'none'}` }, String(c.code))), el('td', {}, el('b', {}, c.pos)), el('td', {}, c.log_label), el('td', {}, times),
             el('td', {}, [...new Set(c.events.map((e) => e.dc).filter((v) => v !== null && v !== undefined))].join(', ') || '–'),
-            el('td', { class: 'note' }, meas || '–'), el('td', { class: 'std-name' }, files || '–'),
+            el('td', { class: 'note' }, meas || '–'), el('td', {}, files.length ? files : '–'),
             el('td', { class: 'wrap note', style: { whiteSpace: 'normal', minWidth: '260px' } }, c.explain || c.reason || ''));
     });
     box.append(el('details', { class: 'rules', style: { marginTop: '12px' } }, el('summary', {}, icon('table', 15), ' Detail per kode pos & log mesin'),
@@ -649,7 +659,7 @@ async function renderTrace(t) {
 let drillState = { code: null, shift: '', mode: 'ada', page: 1 };
 function renderDrillGrid() {
     const grid = clear($('#drill-grid'));
-    grid.append(el('div', {}), ...[0, 1, 2, 3].map((n) => el('div', { class: 'h' }, ['Barcode', 'Request', 'Proses', 'Completed'][n] + ` (Log ${n})`)));
+    grid.append(el('div', {}), ...[0, 1, 2, 3].map((n) => el('div', { class: 'h' }, ['Barcode', 'Request', 'Completed', 'Proses'][n] + ` (Log ${n})`)));
     for (const p of META.positions) {
         grid.append(el('div', { class: 'p' }, p.name));
         for (let n = 0; n < 4; n++) {

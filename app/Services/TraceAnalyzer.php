@@ -24,7 +24,7 @@ class TraceAnalyzer
     /** nilai >= ini dianggap tidak wajar (mendekati batas 16-bit 65535: error / overflow sensor) */
     private const ABNORMAL = 65000;
 
-    /** timbangan final (log 3 / Completed) yang diselisihkan: antar cycle & Weight 2 − Weight 1 */
+    /** timbangan final (log 3 / Proses) yang diselisihkan: antar cycle & Weight 2 − Weight 1 */
     public const WEIGHT_FINAL = ['W1' => 13, 'W2' => 23];
 
     public function __construct(private TraceService $trace) {}
@@ -57,6 +57,7 @@ class TraceAnalyzer
                 'lower' => isset($r->limit_lower) && $r->limit_lower !== null ? (float) $r->limit_lower : null,
                 'judgement' => $r->judgement ?? null,
                 'file' => $r->standard_name ?? ($r->original_name ?? null),
+                'file_id' => isset($r->file_id) && $r->file_id !== null ? (int) $r->file_id : null,
             ];
         }
         usort($events, fn ($a, $b) => [$a['clock_ok'] ? 0 : 1, $a['at'], $a['log_no']] <=> [$b['clock_ok'] ? 0 : 1, $b['at'], $b['log_no']]);
@@ -309,7 +310,7 @@ class TraceAnalyzer
                     'diff' => $b['value'] - $a['value'], 'abnormal' => $a['abnormal'] || $b['abnormal']];
             }
             $side[$key] = [
-                'key' => $key, 'code' => $code, 'pos' => $c['pos'] ?? $key, 'log_label' => $c['log_label'] ?? 'Completed',
+                'key' => $key, 'code' => $code, 'pos' => $c['pos'] ?? $key, 'log_label' => $c['log_label'] ?? 'Proses',
                 'name' => ($key === 'W1' ? 'Weight 1' : 'Weight 2').' log 3', 'n' => count($cycles),
                 'cycles' => $cycles, 'diffs' => $diffs,
                 'note' => $cycles ? null : ($c && $c['n'] ? 'Log ini tidak punya nilai timbangan.' : ($c['explain'] ?? 'Tidak ada catatan.')),
