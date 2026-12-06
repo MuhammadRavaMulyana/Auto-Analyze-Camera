@@ -12,6 +12,7 @@ Output: NDJSON per baris ({"type": "log"|"progress"|"result", ...}); `watch --te
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
 from datetime import datetime
@@ -148,9 +149,19 @@ def cmd_trace_assign(args) -> int:
     from cam_analyzer import emit, trace
     from cam_analyzer.db import connect
 
+    ids = [int(x) for x in re.split(r"[^0-9]+", args.file_ids or "") if x] if args.file_ids else []
+    if args.file_id:
+        ids.insert(0, args.file_id)
+    if not ids:
+        emit.error("butuh --file-id atau --file-ids")
+        return 2
     conn = connect()
     try:
-        r = trace.assign_pos(conn, args.file_id, args.pos.upper())
+        # --file-ids selalu lewat jalur massal supaya hitungan (assigned/events) seragam
+        if args.file_ids:
+            r = trace.assign_pos_many(conn, ids, args.pos.upper())
+        else:
+            r = trace.assign_pos(conn, ids[0], args.pos.upper())
         emit.result({"ok": True, **r})
         return 0
     finally:
@@ -222,7 +233,8 @@ def main(argv=None) -> int:
     tb.add_argument("--batch-id", type=int, required=True)
 
     ta = sub.add_parser("trace-assign", help="tracing: tetapkan pos file yang belum bisa dikenali lalu proses ulang")
-    ta.add_argument("--file-id", type=int, required=True)
+    ta.add_argument("--file-id", type=int)
+    ta.add_argument("--file-ids", help="beberapa id sekaligus, dipisah koma")
     ta.add_argument("--pos", required=True, choices=["W1", "W2", "CBT", "PRV", "EW", "w1", "w2", "cbt", "prv", "ew"])
 
     tx = sub.add_parser("trace-export", help="tracing: export tabel tracking (format Log Tracking) ke Excel")

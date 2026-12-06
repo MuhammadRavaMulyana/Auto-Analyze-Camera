@@ -161,9 +161,25 @@ Standar ada di `analyzer/config/stations.json` (dibaca Python **dan** Laravel; t
   disimpan di `storage/app/private/trace/standar/{POS}/` dengan kolom tambahan `kode` di paling kanan;
   file asli tetap disimpan di `storage/app/private/trace/batch_{id}/raw/`.
 * **Pengenalan pos & log (anti meleset)**, berurutan: nama file standar → tanda khas isi file (judul log 3,
-  DM01200–2, DM20814, Timbagnan) → nama folder (`01.Weight1`, `02. Bolt Through`, `log0..3`, …) → **cocok data**
+  DM01200–2, DM20814, Timbagnan) → nama folder (`01.Weight1`, `02. Bolt Through`, `log0..3`, …) → nama file yang
+  menyebut pos (`W1_log004_…`, `Weight 1 - …`) → **cocok data**
   (serial + jam ±60 dtk dengan data pos lain yang sudah ada di database) → bila tetap ragu, status
   **Perlu pilih pos** dan user memilih pos di daftar file. Isi file menang bila bertentangan dengan folder (ada peringatan).
+* **Struktur folder tidak wajib rapi** (hasil drag & drop apa adanya sudah benar):
+
+  | Yang dibaca | Dari mana | Wajib? |
+  |---|---|---|
+  | Tanggal barang | kolom `yyyy` + `mmdd` **di dalam** file (fallback: jam mesin, lalu `relink_dates`) | folder tanggal **tidak dipakai sama sekali** |
+  | Jenis log (0–3) | judul di dalam file (`QR_Read`, `Request`, `Complete`, judul log 3) → nama file (`log011_QR_READ_261202`) → folder `logN` | tidak — nama file mesin sudah cukup |
+  | Pos (W1…EW) | tanda khas isi file (hanya log 3) → nama file bila menyebut pos (`W1_…`, `Weight 1 - …`) → folder pos (`01.Weight 1`) | **ya untuk log 0/1/2** |
+
+  Keduanya terbaca sama: `01.Weight 1/log0/…` (tanpa folder tanggal) dan `01.Weight 1/01. 24 Nov 26/log0/…`.
+  **Mengapa folder pos masih perlu:** mesin menulis log 0/1/2 **identik di semua pos** — judul (`QR_Read`) dan header
+  (`DATA No,DATE,TIME,INTERVAL,yyyy,mmdd,serial,dc_code`) sama persis, dan nama filenya (`log000_QR_READ_261020.csv`)
+  juga sama, jadi posnya memang tidak ada di dalam data. Kalau folder pos tidak ikut terbawa, file masuk status
+  **Perlu pilih pos** dan panel **Tetapkan pos sekaligus** di section 01 mengelompokkannya per folder + jenis log
+  sehingga ratusan file selesai dalam beberapa klik (`POST /api/trace/files/assign-bulk`, 1 proses engine, 1 kali relink tanggal).
+  Log 3 tidak terpengaruh: posnya dikenali dari isi file.
 * **Dilewati**: folder `CSVL1` (data master mesin) dan semua yang berkaitan dengan *camera trustberring* / model CTB.
 * **Jam mesin salah** (tahun 2000, PRV lama): tanggal barang tetap dari QR, jam ditandai tidak valid (tidak dipakai untuk urutan/shift).
 * **Data duplikat** aman: satu catatan unik per (kode, tanggal QR, serial, jam). Upload ulang folder yang sama tidak menggandakan data.

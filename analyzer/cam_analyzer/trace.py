@@ -222,6 +222,21 @@ def path_hint(rel_path: str) -> tuple[str | None, int | None, str]:
     return pos_key, log_no, "/".join(where)
 
 
+def name_pos_hint(name: str) -> str | None:
+    """Pos dari nama file (mis. W1_log0_..., "Weight 1 - log0.csv", CAMERA_BOLT_THROUGH...).
+
+    Dipakai hanya bila folder tidak memberi pos, supaya file hasil drag & drop tanpa
+    folder pos masih bisa dikenali selama namanya menyebut posnya.
+    """
+    s = lnorm(Path(name).stem)
+    for p in positions():
+        if any(k in s for k in p["keywords"]):
+            return p["key"]
+    if re.search(r"(^|[^a-z0-9])(w1|w2|cbt|prv|ew)([^a-z0-9]|$)", str(Path(name).stem).lower()):
+        return re.search(r"(^|[^a-z0-9])(w1|w2|cbt|prv|ew)([^a-z0-9]|$)", str(Path(name).stem).lower()).group(2).upper()
+    return None
+
+
 def name_type(name: str) -> tuple[str | None, int | None, str | None, str | None]:
     """Jenis log dari nama file asli mesin: log005_QR_READ_261124 -> (QRREAD, 0, '261124', None)."""
     stem = Path(name).stem
@@ -285,6 +300,11 @@ def detect(table: LogTable, name: str, rel_path: str) -> Detection:
     elif p_pos:
         det.pos_key, det.method = p_pos, "folder"
         det.note = f"dari folder {where}"
+    else:
+        n_pos = name_pos_hint(name)
+        if n_pos:
+            det.pos_key, det.method = n_pos, "nama file"
+            det.note = f"nama file menyebut {pos(n_pos)['name']}"
     if det.log_no is None:
         det.kind = "tidak_dikenal"
         det.note = "jenis log (QR_READ / Request / Complete / log3) tidak dikenali dari judul maupun nama file"
@@ -998,6 +1018,20 @@ def run_batch(conn, batch_id: int) -> dict:
     return s
 
 
+def _drop_old_standard(conn, f: dict) -> None:
+    """Buang file standar lama saat file dipetakan ulang ke pos lain (supaya tidak jadi file yatim)."""
+    old = f.get("standard_path")
+    if not old:
+        return
+    now = query_one(conn, "SELECT standard_path FROM trace_files WHERE id = %s", (f["id"],))
+    if now and now.get("standard_path") == old:
+        return
+    try:
+        _abs(old).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def assign_pos(conn, file_id: int, pos_key: str) -> dict:
     f = query_one(conn, "SELECT * FROM trace_files WHERE id = %s", (file_id,))
     if not f:
@@ -1006,11 +1040,58 @@ def assign_pos(conn, file_id: int, pos_key: str) -> dict:
     log = Logger()
     execute(conn, "DELETE FROM trace_events WHERE file_id = %s", (file_id,))
     r = process_file(conn, f, log, forced_pos=pos_key)
+    _drop_old_standard(conn, f)
     relink_dates(conn, {pos_key})
     lvl, msg = _describe(r)
     log.log(msg, lvl)
     s = finalize_batch(conn, f["batch_id"])
     return {"file": r, "summary": s}
+
+
+def assign_pos_many(conn, file_ids: list, pos_key: str) -> dict:
+    """Tetapkan pos untuk banyak file sekaligus (satu proses, satu kali relink)."""
+    pos(pos_key)  # validasi
+    ids = []
+    for i in file_ids:
+        try:
+            n = int(i)
+        except (TypeError, ValueError):
+            continue
+        if n > 0 and n not in ids:
+            ids.append(n)
+    if not ids:
+        raise SystemExit("tidak ada file yang dipilih")
+    log = Logger()
+    files, batches, done, failed = [], [], [], []
+    for n, fid in enumerate(ids, 1):
+        f = query_one(conn, "SELECT * FROM trace_files WHERE id = %s", (fid,))
+        if not f:
+            failed.append({"file_id": fid, "error": "file tidak ditemukan"})
+            continue
+        emit.progress(5 + 80 * (n - 1) / len(ids), f"{n}/{len(ids)} file · {f['original_name']}")
+        execute(conn, "DELETE FROM trace_events WHERE file_id = %s", (fid,))
+        try:
+            r = process_file(conn, f, log, forced_pos=pos_key)
+        except Exception as e:                                        # noqa: BLE001
+            failed.append({"file_id": fid, "error": str(e)[:200]})
+            log.log(f"{f['original_name']}: gagal diproses — {e}", "error")
+            continue
+        _drop_old_standard(conn, f)
+        files.append(r)
+        done.append(fid)
+        if f["batch_id"] not in batches:
+            batches.append(f["batch_id"])
+    emit.progress(88, "Melengkapi tanggal QR")
+    relink_dates(conn, {pos_key})
+    emit.progress(94, "Menyusun ringkasan")
+    summaries = {b: finalize_batch(conn, b) for b in batches}
+    events = sum(int(r.get("inserted") or 0) for r in files)
+    log.log(f"{len(done)} file ditetapkan ke {pos(pos_key)['name']} ({events} catatan serial baru)"
+            + (f", {len(failed)} gagal" if failed else ""), "warn" if failed else "ok")
+    emit.progress(100, "Selesai")
+    return {"pos": pos_key, "assigned": len(done), "events_inserted": events,
+            "failed": failed, "files": files, "summaries": summaries,
+            "summary": summaries.get(batches[0]) if batches else None}
 
 
 # ----------------------------------------------------------------------------- export Excel (format Log Tracking)

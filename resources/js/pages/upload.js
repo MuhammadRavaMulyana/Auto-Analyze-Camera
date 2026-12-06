@@ -366,6 +366,8 @@ function renderFiles(b) {
         }));
     box.append(el('div', { class: 'toolbar', style: { justifyContent: 'space-between', marginBottom: '8px' } },
         el('div', { class: 'card-title' }, icon('file-text', 16), 'Hasil per file'), tabs));
+    const needPos = files.filter((f) => f.status === 'butuh_pos');
+    if (fileFilter === 'action' && needPos.length) box.append(bulkAssignPanel(needPos, b));
     const list = fileFilter === 'action' ? action : fileFilter === 'ignored' ? ignored : used;
     if (!list.length) {
         box.append(el('div', { class: 'note' }, fileFilter === 'action' ? 'Tidak ada file yang perlu tindakan.' : 'Tidak ada file.'));
@@ -387,6 +389,97 @@ function renderFiles(b) {
         el('thead', {}, el('tr', {}, ...['Status', 'Kode', 'Nama standar / nama asli', 'Dikenali dari', 'Baris baru', 'Tanggal QR', 'Catatan'].map((h) => el('th', {}, h)))),
         tbody)), more);
     draw();
+}
+
+/** Kelompokkan file "perlu pilih pos" per folder + jenis log, supaya bisa ditetapkan sekaligus. */
+function posGroups(files) {
+    const map = new Map();
+    for (const f of files) {
+        const rel = f.relative_path || f.original_name || '';
+        const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+        const key = `${dir}::${f.log_no ?? ''}`;
+        if (!map.has(key)) map.set(key, { dir, log_no: f.log_no ?? null, files: [] });
+        map.get(key).files.push(f);
+    }
+    return [...map.values()].sort((a, b) => a.dir.localeCompare(b.dir) || (a.log_no ?? 9) - (b.log_no ?? 9));
+}
+
+function bulkAssignPanel(files, b) {
+    const groups = posGroups(files);
+    const box = el('div', { class: 'card bulk-assign' });
+    const sels = [];
+    const rows = el('div', { class: 'bulk-rows' });
+    for (const g of groups) {
+        const sel = el('select', { class: 'select sm' }, el('option', { value: '' }, 'Pilih pos…'),
+            META.positions.map((p) => el('option', { value: p.key }, `${p.name}${g.log_no === null ? '' : ` (kode ${p.base + g.log_no})`}`)));
+        sels.push({ g, sel });
+        rows.append(el('div', { class: `bulk-row${!g.dir && g.files.length > 1 ? ' warn' : ''}` },
+            el('div', { class: 'bulk-name' },
+                el('b', { title: g.dir || 'file tidak berada di dalam folder' }, g.dir || '(tanpa folder)'),
+                el('small', {}, `${g.log_no === null ? 'log belum dikenal' : `log ${g.log_no}`} · ${fmtInt(g.files.length)} file · ${g.files.slice(0, 3).map((f) => f.original_name).join(', ')}${g.files.length > 3 ? ' …' : ''}`),
+                !g.dir && g.files.length > 1
+                    ? el('small', { class: 'bulk-warn' }, icon('alert-triangle', 12),
+                        ' Tidak ada folder pos — pastikan semua file ini memang dari pos yang sama; kalau campur, pilih satu per satu di tabel bawah.')
+                    : null),
+            sel));
+    }
+    const all = el('select', { class: 'select sm' }, el('option', { value: '' }, 'Samakan semua ke…'),
+        META.positions.map((p) => el('option', { value: p.key }, p.name)));
+    all.addEventListener('change', () => {
+        if (!all.value) return;
+        for (const { sel } of sels) sel.value = all.value;
+    });
+    const go = el('button', { class: 'btn sm btn-primary', type: 'button' }, icon('check-circle', 14), 'Terapkan ke semua grup terpilih');
+    go.addEventListener('click', async () => {
+        const picked = sels.filter(({ sel }) => sel.value);
+        if (!picked.length) return toast('Pilih pos dulu, minimal satu grup.', 'warn');
+        const total = picked.reduce((n, { g }) => n + g.files.length, 0);
+        const risky = picked.filter(({ g }) => !g.dir && g.files.length > 1);
+        if (risky.length) {
+            const n = risky.reduce((x, { g }) => x + g.files.length, 0);
+            const lanjut = await confirmDialog('File tanpa folder pos',
+                `${fmtInt(n)} file tidak berada di dalam folder pos, jadi sistem tidak bisa memastikan posnya — semuanya akan `
+                + 'ditetapkan ke pos yang Anda pilih. Lanjutkan hanya bila file-file itu memang dari pos yang sama.',
+                { okText: 'Ya, tetapkan' });
+            if (!lanjut) return;
+        }
+        go.disabled = true;
+        busy = true;
+        let done = 0;
+        let okFiles = 0;
+        let events = 0;
+        const failed = [];
+        try {
+            progress('Menetapkan pos…', 1, `0 / ${fmtInt(total)} file`);
+            for (const { g, sel } of picked) {
+                const label = `${g.dir || '(tanpa folder)'} → ${posName(sel.value)}`;
+                progress(`Menetapkan pos: ${label}`, 2 + (97 * done) / total, `${fmtInt(done)} / ${fmtInt(total)} file`);
+                const r = await sendJSON('POST', '/api/trace/files/assign-bulk', { pos: sel.value, ids: g.files.map((f) => f.id) });
+                okFiles += r.assigned || 0;
+                events += r.events_inserted || 0;
+                if (r.failed?.length) failed.push(...r.failed);
+                done += g.files.length;
+                progress(`Menetapkan pos: ${label}`, 2 + (97 * done) / total, `${fmtInt(done)} / ${fmtInt(total)} file`);
+                logLine(r.failed?.length ? 'warn' : 'ok', `${label}: ${fmtInt(r.assigned || 0)} file masuk, ${fmtInt(r.events_inserted || 0)} catatan serial baru.`);
+            }
+            progress('Selesai menetapkan pos', 100, `${fmtInt(done)} / ${fmtInt(total)} file`);
+            toast(`${fmtInt(okFiles)} file ditetapkan posnya, ${fmtInt(events)} catatan serial baru${failed.length ? `, ${fmtInt(failed.length)} file gagal` : ''}.`,
+                failed.length ? 'warn' : 'ok', 8000);
+            await afterBatch(b.id);
+        } catch (e) {
+            toast(e.message, 'err');
+            go.disabled = false;
+        } finally {
+            busy = false;
+            setTimeout(() => $('#upload-progress').classList.add('hidden'), 2500);
+        }
+    });
+    box.append(el('div', { class: 'card-head' },
+        el('div', {}, el('div', { class: 'card-title' }, icon('layers', 16), `Tetapkan pos sekaligus (${fmtInt(groups.length)} grup, ${fmtInt(files.length)} file)`),
+            el('div', { class: 'card-sub' }, 'Isi log 0 / 1 / 2 ditulis mesin sama persis di semua pos (judul & kolomnya identik), jadi posnya tidak bisa ditebak dari nama atau isi file — cukup pilih pos per folder di sini, satu kali untuk semua filenya.')),
+        el('div', { class: 'card-tools' }, all, go)));
+    box.append(rows);
+    return box;
 }
 
 function fileRow(f, b) {

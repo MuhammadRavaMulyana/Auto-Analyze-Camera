@@ -76,6 +76,29 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(trace.path_hint("02. Bolt Through/x/log2/a.csv")[:2], ("CBT", 2))
         self.assertEqual(trace.path_hint("05. Empty Weight/log1/a.csv")[:2], ("EW", 1))
 
+    def test_file_name_gives_position_when_there_is_no_pos_folder(self):
+        """Hasil drag & drop tanpa folder pos: pos masih terbaca bila namanya menyebut posnya."""
+        for name, want in [("Weight 1 - log004_Request_261124.csv", "W1"),
+                           ("W2_log004_Request_261124.csv", "W2"),
+                           ("Empty Weight log004_Request_261124.csv", "EW"),
+                           ("log004_Request_261124 (prv).csv", "PRV")]:
+            det = trace.detect(self.table("request"), name, name)
+            self.assertEqual((det.pos_key, det.log_no, det.method), (want, 1, "nama file"), name)
+
+    def test_folder_beats_file_name(self):
+        det = trace.detect(self.table("request"), "W2_log004_Request_261124.csv",
+                           "04. PRV/log1/W2_log004_Request_261124.csv")
+        self.assertEqual((det.pos_key, det.method), ("PRV", "folder"))
+
+    def test_date_folder_is_not_needed(self):
+        """Struktur tanpa folder tanggal (pos/logN/file) terbaca sama dengan yang pakai folder tanggal."""
+        a = trace.detect(self.table("request"), "log004_Request_261124.csv",
+                         "01.Weight 1/log1/log004_Request_261124.csv")
+        b = trace.detect(self.table("request"), "log004_Request_261124.csv",
+                         "01.Weight 1/01. 24 Nov 26/log1/log004_Request_261124.csv")
+        self.assertEqual((a.pos_key, a.log_no), (b.pos_key, b.log_no))
+        self.assertEqual((a.pos_key, a.log_no), ("W1", 1))
+
     def test_content_signature_wins_over_wrong_folder(self):
         det = trace.detect(self.table("tightening"), "data.csv", "Line1/01.Weight1/log0/data.csv")
         self.assertEqual((det.pos_key, det.log_no, det.method), ("PRV", 3, "isi file"))

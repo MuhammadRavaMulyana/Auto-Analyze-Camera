@@ -243,6 +243,24 @@ class TraceController extends Controller
         return response()->json($res);
     }
 
+    /** Tetapkan pos untuk banyak file sekaligus (satu proses engine, satu kali relink tanggal). */
+    public function assignBulk(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'pos' => ['required', 'in:W1,W2,CBT,PRV,EW'],
+            'ids' => ['required', 'array', 'min:1', 'max:2000'],
+            'ids.*' => ['required', 'integer', 'min:1'],
+        ]);
+        $ids = array_values(array_unique(array_map('intval', $v['ids'])));
+        $run = $this->analyzer->run(
+            ['trace-assign', '--file-ids', implode(',', $ids), '--pos', $v['pos']], null, 1800
+        );
+        $res = $run['result'] ?? null;
+        abort_if(! $res || empty($res['ok']), 500, $res['error'] ?? 'Engine gagal memproses file');
+
+        return response()->json($res);
+    }
+
     public function download(Request $request, int $file)
     {
         $f = DB::table('trace_files')->where('id', $file)->first();

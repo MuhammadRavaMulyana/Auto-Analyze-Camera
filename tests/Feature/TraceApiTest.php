@@ -57,6 +57,14 @@ class TraceApiTest extends TestCase
         $this->postJson('/api/trace/files/1/assign', ['pos' => 'CAMTB'])->assertStatus(422);
     }
 
+    public function test_bulk_assign_needs_positions_and_ids(): void
+    {
+        $this->postJson('/api/trace/files/assign-bulk', ['pos' => 'W1'])->assertStatus(422);
+        $this->postJson('/api/trace/files/assign-bulk', ['pos' => 'CAMTB', 'ids' => [1, 2]])->assertStatus(422);
+        $this->postJson('/api/trace/files/assign-bulk', ['pos' => 'W1', 'ids' => []])->assertStatus(422);
+        $this->postJson('/api/trace/files/assign-bulk', ['pos' => 'W1', 'ids' => ['x']])->assertStatus(422);
+    }
+
     public function test_serial_trace_explains_flow_missing_logs_and_repeats(): void
     {
         $batch = DB::table('trace_batches')->insertGetId(['label' => 'uji', 'status' => 'done', 'created_at' => now(), 'updated_at' => now()]);

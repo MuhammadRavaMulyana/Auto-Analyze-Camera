@@ -17,8 +17,12 @@
                 <div class="formats" style="margin-top:12px">
                     <span class="chip chip-muted">.csv</span><span class="chip chip-muted">.txt</span><span class="chip chip-muted">.xlsx</span><span class="chip chip-muted">.xlsm</span>
                 </div>
-                <div class="dz-hint">Pos &amp; log dikenali otomatis dari nama folder / isi file, lalu file di-rename ke standar
+                <div class="dz-hint">Pos &amp; log dikenali otomatis dari <b>isi file</b>, <b>nama file</b>, lalu nama folder; tanggal diambil dari
+                    kolom <b>yyyy / mmdd</b> di dalam excel-nya, <u>bukan</u> dari nama folder. File di-rename ke standar
                     <b>POS_MC{log}_{B|R|P|C}_yymmdd</b> dan diberi kolom <b>kode</b> (10–53) sebelum masuk database.</div>
+                <div class="dz-hint">Jadi <b>tidak perlu</b> membuat folder per tanggal — drag &amp; drop apa adanya sudah benar. Yang masih dibutuhkan hanya
+                    <b>satu tingkat folder pos</b> (mis. <i>01.Weight 1</i>), karena log 0/1/2 ditulis mesin sama persis di semua pos. Kalau folder posnya tidak ada,
+                    semua filenya bisa ditetapkan sekaligus lewat panel <b>“Tetapkan pos sekaligus”</b> di bawah.</div>
                 <input type="file" id="input-files" class="hidden" multiple accept=".csv,.txt,.xlsx,.xlsm">
                 <input type="file" id="input-folder" class="hidden" webkitdirectory directory multiple>
             </div>

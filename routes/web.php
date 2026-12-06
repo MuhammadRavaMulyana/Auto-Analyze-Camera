@@ -66,6 +66,7 @@ Route::prefix('api')->name('api.')->group(function () {
         Route::get('/batches/{batch}', [TraceController::class, 'batch'])->whereNumber('batch')->name('batches.show');
         Route::delete('/batches/{batch}', [TraceController::class, 'destroyBatch'])->whereNumber('batch')->name('batches.destroy');
         Route::post('/files/{file}/assign', [TraceController::class, 'assign'])->whereNumber('file')->name('files.assign');
+        Route::post('/files/assign-bulk', [TraceController::class, 'assignBulk'])->name('files.assign-bulk');
         Route::get('/files/{file}/download', [TraceController::class, 'download'])->whereNumber('file')->name('files.download');
         Route::get('/meta', [TraceController::class, 'meta'])->name('meta');
         Route::get('/search', [TraceController::class, 'search'])->name('search');
