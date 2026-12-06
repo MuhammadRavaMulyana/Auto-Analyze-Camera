@@ -737,24 +737,33 @@ function initTracing() {
 const hiddenPos = new Set();
 let trkPage = 1;
 let trkTimer = null;
+let trkSeq = 0;                           // nomor permintaan: hasil yang datang terlambat diabaikan
+/** null = ikuti default server (tanggal terakhir yang ada datanya), 'all' = semua tanggal, selain itu = tanggal pilihan. */
+let trkDate = null;
 
-// tanpa dropdown: kosong = tanggal terakhir, ada serial = cari di semua tanggal
+// tanpa dropdown: kosong = tanggal terakhir; ada serial = tanggal terakhir serial itu, tanggal lain lewat kartu
 function trkParams() {
-    return { q: $('#trk-q').value.trim(), sort: 'first' };
+    const p = { q: $('#trk-q').value.trim(), sort: 'first' };
+    if (trkDate === 'all') p.all_dates = '1';
+    else if (trkDate) p.date = trkDate;
+    return p;
 }
 
 async function loadTable(page = trkPage) {
     trkPage = page;
+    const seq = ++trkSeq;
     const wrap = $('#trk-table');
     wrap.classList.add('chart-loading');
     try {
         const d = await getJSON('/api/trace/table', { ...trkParams(), page, per_page: 50 });
+        if (seq !== trkSeq) return;       // sudah ada klik/ketikan yang lebih baru
         renderTableSummary(d);
+        renderTrkDates(d);
         renderTable(d);
     } catch (e) {
-        toast(`Tabel gagal dimuat: ${e.message}`, 'err');
+        if (seq === trkSeq) toast(`Tabel gagal dimuat: ${e.message}`, 'err');
     } finally {
-        wrap.classList.remove('chart-loading');
+        if (seq === trkSeq) wrap.classList.remove('chart-loading');
     }
 }
 
@@ -762,7 +771,7 @@ function renderTableSummary(d) {
     const s = d.summary;
     const box = clear($('#trk-summary'));
     append(box, [
-        el('span', { class: 'chip chip-muted' }, `${fmtInt(s.serials)} serial · ${d.date ? `tanggal terakhir: ${dmy(d.date)}` : `hasil pencarian di semua tanggal (${s.dates} tanggal QR)`}`),
+        el('span', { class: 'chip chip-muted' }, `${fmtInt(s.serials)} serial · ${d.date ? `tanggal QR ${dmy(d.date)}` : `semua tanggal sekaligus (${s.dates} tanggal QR)`}`),
         el('span', { class: 'chip chip-info' }, `Shift 1: ${fmtInt(s.shift1)}`),
         el('span', { class: 'chip chip-info' }, `Shift 2: ${fmtInt(s.shift2)}`),
         s.ng ? el('span', { class: 'chip chip-ng' }, icon('alert-octagon', 12), `Ada nilai NG: ${fmtInt(s.ng)}`) : null,
@@ -772,6 +781,53 @@ function renderTableSummary(d) {
     ]);
     const req = d.requested?.length || 0;
     $('#trk-q-info').textContent = req > 1 ? `${req} serial dicari · ${req - (d.not_found?.length || 0)} ditemukan` : '';
+}
+
+/**
+ * Kartu pilihan tanggal di atas tabel: 1 serial bisa jalan di banyak tanggal, dan menampilkan
+ * semuanya sekaligus bikin analisa campur aduk — jadi tabel cuma menampilkan 1 tanggal.
+ */
+function renderTrkDates(d) {
+    const box = clear($('#trk-dates'));
+    const dates = d.dates || [];
+    if (!dates.length) return;
+    const wrap = el('div', { class: 'visits' });
+    if (dates.length > 1) {
+        const total = dates.reduce((a, v) => a + v.serials, 0);
+        const on = !!d.all_dates;
+        const all = el('button', { type: 'button', class: `visit${on ? ' on' : ''}`, 'aria-pressed': String(on) },
+            el('div', { class: 'v-top' }, el('b', {}, 'Semua tanggal'), el('span', { class: 'chip chip-muted' }, `${dates.length} tanggal`)),
+            el('div', { class: 'v-sub' }, `${fmtInt(total)} baris sekaligus`),
+            el('div', { class: 'v-sub note' }, 'Dipakai kalau memang mau dibandingkan'));
+        if (!on) {
+            all.addEventListener('click', () => {
+                trkDate = 'all';
+                loadTable(1);
+            });
+        }
+        wrap.append(all);
+    }
+    dates.forEach((v, i) => {
+        const on = !d.all_dates && v.date === d.date;
+        const card = el('button', { type: 'button', class: `visit${on ? ' on' : ''}`, 'aria-pressed': String(on) },
+            el('div', { class: 'v-top' }, el('b', {}, dmy(v.date)), i === 0 ? el('span', { class: 'chip chip-info' }, 'terbaru') : null),
+            el('div', { class: 'v-sub' }, `Shift ${v.shift ?? '–'} · ${v.first_at ? v.first_at.slice(11, 19) : '–'}`),
+            el('div', { class: 'v-sub note' }, `${fmtInt(v.serials)} serial · ${v.codes} kode · ${fmtInt(v.events)} catatan${v.dc_codes?.length ? ` · DC ${v.dc_codes.join('/')}` : ''}`));
+        if (!on) {
+            card.addEventListener('click', () => {
+                trkDate = v.date;
+                loadTable(1);
+            });
+        }
+        wrap.append(card);
+    });
+    const req = d.requested?.length || 0;
+    const what = req > 1 ? `${req} serial yang dicari` : `Serial ${$('#trk-q').value.trim()}`;
+    box.append(el('div', { class: 'visits-wrap', style: { marginBottom: '10px' } },
+        el('div', { class: 'card-sub' }, dates.length > 1
+            ? `${what} tercatat di ${dates.length} tanggal QR. Tabel menampilkan ${d.all_dates ? 'semua tanggal' : dmy(d.date)} — klik kartu untuk pindah tanggal.`
+            : `${what} hanya tercatat di 1 tanggal: ${dmy(dates[0].date)}.`),
+        wrap));
 }
 
 function renderTable(d) {
@@ -804,13 +860,14 @@ function initTable() {
     };
     q.addEventListener('input', () => {
         grow();
+        trkDate = null;                       // ganti serial -> balik ke tanggal terakhir serial itu
         clearTimeout(trkTimer);
         trkTimer = setTimeout(() => loadTable(1), 450);
     });
     q.addEventListener('paste', () => setTimeout(grow, 0));
     $('#trk-export').addEventListener('click', () => {
         const p = trkParams();
-        if (!p.date && !p.q) return toast('Pilih tanggal QR, atau isi serial yang dicari.', 'warn');
+        if (!p.date && !p.q) return toast('Ketik serial yang dicari dulu.', 'warn');
         const u = new URL('/api/trace/export', window.location.origin);
         Object.entries(p).forEach(([k, v]) => v && u.searchParams.set(k, v));
         downloadFile(u.toString(), p.q ? 'Menyiapkan Excel untuk serial yang dicari…' : 'Menyiapkan Excel 1 tanggal penuh (bisa ±30 detik)…');

@@ -328,6 +328,8 @@ class TraceController extends Controller
             'code' => $request->query('code') ? (int) $request->query('code') : null,
             'code_mode' => $request->query('code_mode') === 'tidak' ? 'tidak' : 'ada',
             'q' => mb_substr(trim((string) $request->query('q', '')), 0, 4000),
+            // 1 = tampilkan semua tanggal sekaligus (default: 1 serial dicari -> tanggal terakhir saja)
+            'all_dates' => $request->query('all_dates') === '1',
             'sort' => (string) $request->query('sort', 'first'),
             'page' => (int) $request->query('page', 1),
             'per_page' => (int) $request->query('per_page', 50),

@@ -212,6 +212,13 @@ berpasangan ditandai **HOLD** (bahan analisa). W2 log 3 saat ini tanpa serial (p
 "belum bisa dihitung" sampai datanya ada. Tampil di panel bawah alur tracing, pop-up kode 13/23, pop-up antar pos,
 kolom *Selisih timbangan* di tabel Data Logging & Excel, dan resume checksheet.
 
+**Tabel 03 Data Logging menampilkan 1 tanggal saja**: begitu serial diketik, tanggal QR yang ada datanya tampil
+sebagai kartu pilihan di atas tabel (bentuknya sama dengan kartu kunjungan di bagian 02) dan tabel membuka
+**tanggal terakhir** dulu — klik kartu lain untuk pindah tanggal, atau **Semua tanggal** kalau memang mau
+dibandingkan sekaligus (`all_dates=1`). Selain supaya tidak campur aduk, ini jauh lebih ringan: serial 1817
+(5 tanggal) ≈ 2,5 detik untuk 1 tanggal dibanding ≈ 20 detik untuk semua tanggal. Export Excel mengikuti
+pilihan yang sedang aktif.
+
 **Panel yang disembunyikan untuk presentasi** (`config/camera.php` → `ui`): kartu *Ringkasan upload*, *Peringatan data*,
 *Serial per tanggal QR*, *Hasil per file*, *Drill per kode*, dan identitas operator di pojok kanan atas. Kodenya tetap ada —
 set `UI_PANEL_BATCH_SUMMARY` / `UI_PANEL_DATA_ALERTS` / `UI_PANEL_SERIAL_PER_DATE` / `UI_PANEL_FILE_RESULTS` /

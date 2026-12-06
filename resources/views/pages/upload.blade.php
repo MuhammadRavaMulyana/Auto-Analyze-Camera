@@ -104,9 +104,11 @@
         <span class="note" id="trk-q-info"></span>
     </div>
     <div class="note" style="margin-bottom:10px">
-        Tanpa dropdown: kotak kosong menampilkan <b>tanggal terakhir yang ada datanya</b>, dan begitu serial diketik
-        pencarian langsung jalan di <b>semua tanggal</b>. Tanggal &amp; shift tiap baris ada di tabel dan tooltipnya.
+        Tanpa dropdown: kotak kosong menampilkan <b>tanggal terakhir yang ada datanya</b>. Begitu serial diketik,
+        semua tanggal yang ada datanya muncul sebagai <b>kartu pilihan</b> di bawah — tabel hanya menampilkan
+        <b>satu tanggal</b> supaya tidak campur aduk. Klik kartu lain untuk pindah tanggal, atau <b>Semua tanggal</b>.
     </div>
+    <div id="trk-dates"></div>
     <div class="toolbar" style="margin-bottom:10px"><span class="note">Kolom pos:</span><div class="tool-chips" id="trk-cols"></div><div id="trk-legend"></div></div>
     <div id="trk-notfound"></div>
     <div class="table-wrap tall" id="trk-table"></div>

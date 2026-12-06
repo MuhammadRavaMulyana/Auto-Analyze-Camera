@@ -563,17 +563,67 @@ class TraceService
         return ['serials' => $serials, 'dc' => null, 'single' => null];
     }
 
+    /** Kondisi serial / DC code sesuai isi kotak pencarian, langsung di kolom trace_events. */
+    private static function applyQueryFilter($q, array $pq): void
+    {
+        if ($pq['single'] !== null) {
+            $s = $pq['serials'][0] ?? '';
+            $q->where(fn ($w) => $w->where('serial', $s)->orWhere('dc_code', (int) $pq['single']));
+        } elseif ($pq['dc'] !== null) {
+            $q->where('dc_code', $pq['dc']);
+        } elseif ($pq['serials']) {
+            $q->whereIn('serial', $pq['serials']);
+        }
+    }
+
+    /**
+     * Tanggal QR mana saja yang punya data untuk isi kotak pencarian — dipakai sebagai
+     * kartu pilihan tanggal di atas tabel tracking (tabel hanya menampilkan 1 tanggal).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function queryDates(array $f): array
+    {
+        $pq = self::parseQuery((string) ($f['q'] ?? ''));
+        if (! $pq['serials'] && $pq['dc'] === null) {
+            return [];
+        }
+        $q = DB::table('trace_events as e')->selectRaw(
+            "e.part_date, COUNT(DISTINCT e.serial) AS serials, COUNT(*) AS events,
+             COUNT(DISTINCT e.station_code) AS codes,
+             MIN(CASE WHEN e.clock_ok = 1 THEN e.scanned_at END) AS first_at,
+             SUM(e.shift = 1) AS s1, SUM(e.shift = 2) AS s2,
+             GROUP_CONCAT(DISTINCT e.dc_code) AS dc_codes"
+        )->groupBy('e.part_date')->orderByDesc('e.part_date');
+        self::applyQueryFilter($q, $pq);
+
+        return $q->get()->map(fn ($r) => [
+            'date' => $r->part_date,
+            'serials' => (int) $r->serials,
+            'events' => (int) $r->events,
+            'codes' => (int) $r->codes,
+            'first_at' => $r->first_at,
+            'shift' => $r->s1 && $r->s2 ? '1 & 2' : ($r->s1 ? '1' : ($r->s2 ? '2' : null)),
+            'dc_codes' => array_slice(array_filter(explode(',', (string) $r->dc_codes)), 0, 4),
+        ])->all();
+    }
+
     /**
      * Query identitas (tanggal QR + serial) sesuai filter tabel tracking.
-     * Tanpa tanggal + ada daftar serial = cari di semua tanggal.
+     * Ada pencarian = default tanggal terakhir yang ada datanya saja (tanggal lain lewat
+     * kartu pilihan di atas tabel); all_dates = 1 untuk menampilkan semua tanggal sekaligus.
      */
     private function identQuery(array $f): array
     {
         $pq = self::parseQuery((string) ($f['q'] ?? ''));
         $date = $f['date'] ?? null;
-        $allDates = ! $date && ($pq['serials'] || $pq['dc'] !== null);
-        if (! $date && ! $allDates) {
+        $hasQuery = $pq['serials'] || $pq['dc'] !== null;
+        if (! $date && ! $hasQuery) {
             $date = DB::table('trace_events')->max('part_date');
+        } elseif (! $date && ! ($f['all_dates'] ?? false)) {
+            $q = DB::table('trace_events');
+            self::applyQueryFilter($q, $pq);
+            $date = $q->max('part_date');
         }
         $posOrder = collect($this->positions())->pluck('order', 'key');
         $ident = DB::table('trace_events as e')->join('trace_stations as s', 's.code', '=', 'e.station_code')
@@ -654,6 +704,7 @@ class TraceService
                 'repeats' => (int) ($sum->rep ?? 0), 'ng' => (int) ($sum->ng ?? 0), 'dates' => (int) ($sum->dates ?? 0),
                 'from' => $sum->dfrom ?? null, 'to' => $sum->dto ?? null, 'stopped' => $byPos],
             'requested' => $pq['single'] === null ? $pq['serials'] : [], 'not_found' => $notFound,
+            'dates' => $this->queryDates($f),
             'rows' => $rows,
         ];
     }
