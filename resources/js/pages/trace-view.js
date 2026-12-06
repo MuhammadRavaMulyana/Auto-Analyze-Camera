@@ -61,12 +61,29 @@ export function tip(node, content) {
     return node;
 }
 
-function codeTip(c) {
+/* 3 alasan kotak kosong — dibedakan supaya tidak tertukar saat presentasi */
+export const KIND = {
+    tidak_lewat: { tag: 'TIDAK LEWAT', note: 'File log tanggal itu ada, serial ini tidak ada di dalamnya' },
+    file_belum_ada: { tag: 'FILE BELUM ADA', note: 'File log-nya belum diunduh/diupload — bukan berarti part tidak lewat' },
+    status_mesin: { tag: 'STATUS MESIN', note: 'Mesin memang belum mengeluarkan data (perbaikan / belum aktif / tanpa serial)' },
+};
+
+export function kindLegend() {
+    return el('div', { class: 'q-legend' }, Object.entries(KIND).map(([k, v]) =>
+        el('span', {}, el('i', { class: `q-dot k-${k}` }), el('b', {}, v.tag), ` — ${v.note}`)));
+}
+
+function codeTip(c, t) {
     const ev = c.events || [];
+    const k = KIND[c.kind] || null;
+    const dmy = (d) => (d ? d.split('-').reverse().join('-') : '–');
     return [
         el('b', {}, `Kode ${c.code} · ${c.pos} · ${c.log_label}`),
-        el('div', { class: 'qtip-row' }, qChip(c.quality), ev.length ? ` ${ev.length}× · Shift ${[...new Set(ev.map((e) => e.shift).filter(Boolean))].join(', ') || '–'}` : ''),
-        ev.length ? el('div', { class: 'qtip-times' }, ev.slice(0, 6).map((e) => el('div', {}, `${e.cycle}. ${e.time}`,
+        // bukti: tanggal + shift + jam (pengganti dropdown tanggal/shift)
+        el('div', { class: 'qtip-row' }, ev.length ? qChip(c.quality) : el('span', { class: `qchip k-${c.kind}` }, k ? k.tag : 'TIDAK ADA DATA'),
+            ev.length ? ` ${ev.length}× · tanggal QR ${dmy(t?.date)} · Shift ${[...new Set(ev.map((e) => e.shift).filter(Boolean))].join(', ') || '–'}` : ''),
+        ev.length ? el('div', { class: 'qtip-times' }, ev.slice(0, 6).map((e) => el('div', {}, `${e.cycle}. ${dmy((e.at || '').slice(0, 10))} ${e.time}`,
+            e.shift ? ` · Shift ${e.shift}` : '',
             e.value !== null && e.value !== undefined ? ` = ${num(e.value)}${e.judgement ? ` ${e.judgement}` : ''}` : '',
             e.gap_prev !== null && e.gap_prev !== undefined ? ` (+${dur(e.gap_prev)})` : ''))) : null,
         el('div', { class: 'qtip-txt' }, c.explain || c.reason || ''),
@@ -91,9 +108,11 @@ export function renderFlow(t) {
             el('div', { class: 'tm sub' }, f.first ? `${f.cycles} cycle · di pos ${dur(f.dwell)} · Shift ${f.shifts?.join(', ') || '–'}` : ''),
             el('div', { class: 'flow-logs' }, f.logs.map((l) => {
                 const c = codes[l.code];
-                const box = el('button', { type: 'button', class: `flow-log q-${l.count ? l.quality : 'none'} ${l.count ? '' : 'empty'}`, 'aria-label': `Detail kode ${l.code}` },
-                    String(l.code), el('span', { class: 'x' }, l.count > 1 ? `${l.count}×` : l.count ? '✓' : '–'));
-                tip(box, () => codeTip(c));
+                const box = el('button', {
+                    type: 'button', 'aria-label': `Detail kode ${l.code}`,
+                    class: `flow-log q-${l.count ? l.quality : 'none'} ${l.count ? '' : `empty k-${l.kind || 'tidak_lewat'}`}`,
+                }, String(l.code), el('span', { class: 'x' }, l.count > 1 ? `${l.count}×` : l.count ? '✓' : '–'));
+                tip(box, () => codeTip(c, t));
                 box.addEventListener('click', (e) => {
                     e.stopPropagation();
                     openCodePopup(t, l.code);
@@ -116,11 +135,14 @@ export function openCodePopup(t, code) {
     const ev = c.events || [];
     const body = el('div', { class: 'pop' });
     body.append(el('div', { class: 'pop-head' },
-        qChip(c.quality), el('span', { class: 'chip chip-muted' }, `${ev.length}× tercatat`),
+        ev.length ? qChip(c.quality) : el('span', { class: `qchip k-${c.kind || 'tidak_lewat'}` }, (KIND[c.kind] || {}).tag || 'TIDAK ADA DATA'),
+        el('span', { class: 'chip chip-muted' }, `${ev.length}× tercatat`),
         ev.length ? el('span', { class: 'chip chip-info' }, `Shift ${[...new Set(ev.map((e) => e.shift).filter(Boolean))].join(', ') || '–'}`) : null,
         c.total_gap !== null && c.total_gap !== undefined ? el('span', { class: 'chip chip-set' }, `Total jeda cycle 1 → ${ev.length}: ${dur(c.total_gap)}`) : null,
         el('span', { class: 'note' }, `Serial ${t.serial} · tanggal QR ${t.date.split('-').reverse().join('-')}`)));
-    body.append(el('div', { class: `pop-explain q-${c.quality}` }, icon(c.quality === 'red' ? 'alert-octagon' : c.quality === 'yellow' ? 'alert-triangle' : 'info', 16), el('span', {}, c.explain || c.reason || '')));
+    body.append(el('div', { class: ev.length ? `pop-explain q-${c.quality}` : `pop-explain k-${c.kind || 'tidak_lewat'}` },
+        icon(c.quality === 'red' ? 'alert-octagon' : c.quality === 'yellow' ? 'alert-triangle' : 'info', 16),
+        el('span', {}, c.explain || c.reason || '')));
     if (ev.length) {
         const chain = el('div', { class: 'chain' });
         ev.forEach((e, i) => {
@@ -330,16 +352,26 @@ export function buildTrackingTable(d, { positions, onSerial, startNo = 1 }) {
                 const code = p.base + n;
                 const times = r.cells[code] || [];
                 const q = r.quality?.[code];
-                const td = el('td', { class: `tcell ${times.length ? `qc q-${q?.q || 'green'}` : 'nodata'}` });
-                if (!times.length) td.textContent = '–';
-                else {
+                const ms = r.miss?.[code];
+                const td = el('td', { class: `tcell ${times.length ? `qc q-${q?.q || 'green'}` : `nodata k-${ms?.kind || 'tidak_lewat'}`}` });
+                if (!times.length) {
+                    td.textContent = '–';
+                    const k = KIND[ms?.kind] || null;
+                    tip(td, () => [el('b', {}, `Kode ${code} · ${p.name} · ${LOG_LABELS[n]}`),
+                        el('div', { class: 'qtip-row' }, el('span', { class: `qchip k-${ms?.kind || 'tidak_lewat'}` }, k ? k.tag : 'TIDAK ADA DATA')),
+                        el('div', { class: 'qtip-txt' }, ms?.reason || 'Tidak ada catatan di log ini.')]);
+                } else {
                     times.forEach((t, k) => {
                         const v = q?.values?.find((x) => x.time === t.slice(0, 8));
                         td.append(el('span', { class: `time-chip ${t.endsWith('*') ? 'bad' : ''} ${v?.j === 'NG' ? 'ng' : ''}` }, t, v ? el('small', {}, ` ${num(v.value)}`) : null));
                         if (k < times.length - 1) td.append(' ');
                     });
                     if (times.length > 1) td.append(el('span', { class: 'rep-badge' }, `${times.length}×`));
-                    if (q) tip(td, () => [el('b', {}, `Kode ${code} · ${p.name} · ${LOG_LABELS[n]}`), el('div', { class: 'qtip-row' }, qChip(q.q)), el('div', { class: 'qtip-txt' }, q.explain)]);
+                    if (q) {
+                        tip(td, () => [el('b', {}, `Kode ${code} · ${p.name} · ${LOG_LABELS[n]}`),
+                            el('div', { class: 'qtip-row' }, qChip(q.q), ` tanggal QR ${r.date.split('-').reverse().join('-')} · Shift ${r.shift ?? '–'} · jam ${times.join(', ')}`),
+                            el('div', { class: 'qtip-txt' }, q.explain)]);
+                    }
                 }
                 tr.append(td);
             }

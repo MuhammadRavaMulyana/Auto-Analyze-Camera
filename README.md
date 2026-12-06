@@ -198,8 +198,22 @@ kolom *Selisih timbangan* di tabel Data Logging & Excel, dan resume checksheet.
 Empty Weight belum aktif; kode 23 & 33 = program tidak mengeluarkan serial (by design). Ditampilkan sebagai catatan,
 bukan peringatan data hilang.
 
-**Data Logging (Tracking)**: kotak cari menerima banyak serial sekaligus (`2115, 2140 2174` / baris baru), tanggal
-"Semua tanggal" untuk lintas tanggal QR. Export Excel (dibuat Laravel → dirender `cli.py xlsx-render`): sheet
+**Tanpa dropdown tanggal & shift** (revisi 04-12-2026, permintaan manajer): di *02 Tracing* cukup ketik serial
+number; sistem mencari di semua tanggal dan membuka **kunjungan terbaru**. Serial 4 digit adalah nomor urut harian
+yang mengulang (rata-rata 1 serial muncul di ±8 tanggal), jadi hasilnya berupa **kartu kunjungan** (`TraceService::visits()`)
+— tanggal, shift, jam & DC tampil di kartu dan di tooltip tiap kode sebagai bukti. Dua tanggal QR berurutan yang
+jaraknya ≤ 2 jam digabung jadi 1 kartu (jaring pengaman part yang diproses melewati tengah malam). *03 Data Logging*
+juga tanpa dropdown: kosong = tanggal terakhir, ada serial = cari di semua tanggal.
+
+**3 kemungkinan kalau kotak kode kosong** (`missingReason()` → `kind`, warna & tooltip dibedakan):
+
+| kind | Warna kotak | Arti |
+|---|---|---|
+| `tidak_lewat` | merah tipis | File log tanggal itu ADA & serial lain tercatat, serial ini tidak → barang memang tidak lewat / QR tidak terbaca |
+| `file_belum_ada` | biru garis miring | File log-nya belum diunduh/diupload sampai tanggal itu (mis. kode 10 terakhir 02-12 padahal part jalan 03-12) → **bukan** berarti tidak lewat |
+| `status_mesin` | abu polos | Mesin memang belum mengeluarkan data: kode 21 diperbaiki, 50–53 belum aktif, 23 & 33 tanpa serial by design |
+
+**Data Logging (Tracking)**: kotak cari menerima banyak serial sekaligus (`2115, 2140 2174` / baris baru). Export Excel (dibuat Laravel → dirender `cli.py xlsx-render`): sheet
 *Tracking* (matriks berwarna + status + resume per serial), *Alur per Serial* (kotak pos + panah selisih + matriks),
 *Kode & Warna*. 1 tanggal penuh (±3.000 serial) ± 5 detik.
 

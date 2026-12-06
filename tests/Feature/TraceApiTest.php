@@ -97,8 +97,32 @@ class TraceApiTest extends TestCase
 
         $this->getJson('/api/trace/search?q=0446')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.date', '2026-11-25');
         $this->getJson('/api/trace/search?q=dc:127')->assertOk()->assertJsonCount(2, 'data');
+
+        // dropdown tanggal & shift dihapus: cukup serial, sistem membuka kunjungan terbaru
+        $this->getJson('/api/trace/serial?serial=446')->assertOk()
+            ->assertJsonPath('found', true)->assertJsonPath('date', '2026-11-25')
+            ->assertJsonPath('visits.0.date', '2026-11-25')->assertJsonPath('visits.0.shift', 1);
+        // tanggal yang tidak punya catatan tidak lagi "tidak ditemukan", tetapi jatuh ke kunjungan yang ada
         $this->getJson('/api/trace/serial?date=2026-11-26&serial=0446')->assertOk()
-            ->assertJsonPath('found', false)->assertJsonPath('other_dates.0.date', '2026-11-25');
+            ->assertJsonPath('found', true)->assertJsonPath('date', '2026-11-25');
+        $this->getJson('/api/trace/serial?serial=9999')->assertOk()->assertJsonPath('found', false);
+    }
+
+    public function test_empty_box_tells_which_of_the_three_reasons(): void
+    {
+        // kode 10 hanya punya file sampai 01-12; serial dicari di 02-12 -> "file belum ada", bukan "tidak lewat"
+        $this->seedEvents([[10, '1817', '20:00:00', null, null], [13, '1817', '20:00:05', 8500, 'OK']], '2026-12-01');
+        $this->seedEvents([[13, '1817', '22:16:08', 8509, 'OK'], [40, '2000', '22:30:00', null, null]], '2026-12-02');
+
+        $codes = collect($this->getJson('/api/trace/serial?serial=1817')->assertOk()
+            ->assertJsonPath('date', '2026-12-02')->assertJsonCount(2, 'visits')->json('codes'))->keyBy('code');
+
+        $this->assertSame('file_belum_ada', $codes[10]['kind']);   // file kode 10 terakhir 01-12
+        $this->assertStringContainsString('01-12-2026', $codes[10]['reason']);
+        $this->assertSame('tidak_lewat', $codes[40]['kind']);      // file PRV mencakup 02-12, serial tidak ada
+        $this->assertSame('status_mesin', $codes[50]['kind']);     // Empty Weight belum aktif
+        $this->assertSame('status_mesin', $codes[23]['kind']);     // W2 Completed tanpa serial (by design)
+
     }
 
     public function test_delete_batch_streams_progress_and_removes_everything(): void
@@ -131,19 +155,20 @@ class TraceApiTest extends TestCase
     }
 
     /** Buat batch + 1 file per kode, lalu event: [kode, serial, jam, nilai?, judgement?] (tanggal QR 2026-11-30). */
-    private function seedEvents(array $rows): void
+    private function seedEvents(array $rows, string $date = '2026-11-30'): void
     {
+        $scanDate = date('Y-m-d', strtotime($date.' +1 day'));
         $batch = DB::table('trace_batches')->insertGetId(['label' => 'uji', 'status' => 'done', 'created_at' => now(), 'updated_at' => now()]);
         $files = [];
         foreach ($rows as [$code, $serial, $time, $val, $j]) {
             $files[$code] ??= DB::table('trace_files')->insertGetId([
                 'batch_id' => $batch, 'original_name' => "f{$code}.csv", 'station_code' => $code, 'pos_key' => DB::table('trace_stations')->where('code', $code)->value('pos_key'),
-                'log_no' => $code % 10, 'status' => 'ok', 'file_hash' => str_repeat('c', 64), 'stored_path' => "x/{$code}.csv",
-                'part_date_from' => '2026-11-30', 'part_date_to' => '2026-11-30', 'created_at' => now(), 'updated_at' => now(),
+                'log_no' => $code % 10, 'status' => 'ok', 'file_hash' => str_repeat('c', 64), 'stored_path' => "x/{$code}_{$date}.csv",
+                'part_date_from' => $date, 'part_date_to' => $date, 'created_at' => now(), 'updated_at' => now(),
             ]);
             DB::table('trace_events')->insert([
-                'file_id' => $files[$code], 'station_code' => $code, 'part_date' => '2026-11-30', 'serial' => $serial, 'dc_code' => 401,
-                'scanned_at' => "2026-12-01 {$time}", 'clock_ok' => true, 'shift' => 2, 'prod_date' => '2026-11-30',
+                'file_id' => $files[$code], 'station_code' => $code, 'part_date' => $date, 'serial' => $serial, 'dc_code' => 401,
+                'scanned_at' => "{$scanDate} {$time}", 'clock_ok' => true, 'shift' => 2, 'prod_date' => $date,
                 'measure_value' => $val, 'measure_label' => $val !== null ? 'Berat W1' : null,
                 'limit_upper' => $val !== null ? 15000 : null, 'limit_lower' => $val !== null ? 5000 : null, 'judgement' => $j,
             ]);

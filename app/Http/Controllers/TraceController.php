@@ -281,11 +281,11 @@ class TraceController extends Controller
 
     public function serial(Request $request): JsonResponse
     {
-        $date = $this->dateParam($request);
         $serial = (string) $request->query('serial', '');
-        abort_if(! $date || TraceService::normSerial($serial) === '', 422, 'Tanggal dan serial wajib diisi');
+        abort_if(TraceService::normSerial($serial) === '', 422, 'Serial number wajib diisi');
 
-        return response()->json($this->trace->traceSerial($date, $serial));
+        // tanpa tanggal = kunjungan terbaru serial ini (dropdown tanggal & shift sudah dihapus dari web)
+        return response()->json($this->trace->traceSerial($this->dateParam($request), $serial));
     }
 
     public function drill(Request $request): JsonResponse
@@ -312,7 +312,7 @@ class TraceController extends Controller
             'q' => mb_substr(trim((string) $request->query('q', '')), 0, 4000),
             'sort' => (string) $request->query('sort', 'first'),
             'page' => (int) $request->query('page', 1),
-            'per_page' => (int) $request->query('per_page', 25),
+            'per_page' => (int) $request->query('per_page', 50),
         ];
     }
 

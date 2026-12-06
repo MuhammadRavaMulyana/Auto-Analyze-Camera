@@ -52,21 +52,15 @@
         </x-slot:actions>
     </x-section>
     <div class="trace-search">
-        <div class="field">
+        <div class="field grow">
             <label for="trace-q">Serial number / DC code</label>
-            <input class="input big" id="trace-q" placeholder="mis. 0446 atau dc:127" autocomplete="off">
-        </div>
-        <div class="field">
-            <label for="trace-date">Tanggal QR</label>
-            <select class="select" id="trace-date" style="min-width:190px"><option value="">Semua tanggal</option></select>
-        </div>
-        <div class="field">
-            <label for="trace-shift">Shift</label>
-            <select class="select" id="trace-shift" style="min-width:170px">
-                <option value="">Semua shift</option><option value="1">Shift 1 (07.30–20.00)</option><option value="2">Shift 2 (20.00–07.30)</option>
-            </select>
+            <input class="input big" id="trace-q" placeholder="Ketik serial number saja, mis. 1817 — tanggal &amp; shift keluar otomatis" autocomplete="off">
         </div>
         <button class="btn btn-primary" type="button" id="trace-go" style="height:46px"><x-icon name="search" :size="16"/> Trace</button>
+    </div>
+    <div class="note" style="margin-top:6px">
+        Cukup ketik serial number. Sistem langsung mencari di <b>semua tanggal</b> dan membuka <b>catatan terbaru</b>;
+        tanggal, shift &amp; jam tampil di kartu dan tooltip tiap kode sebagai bukti.
     </div>
     <div id="trace-result" style="margin-top:16px"></div>
 
@@ -91,20 +85,13 @@
         </x-slot:actions>
     </x-section>
     <div class="toolbar" style="margin-bottom:10px" id="trk-summary"></div>
-    <div class="toolbar" style="margin-bottom:10px">
-        <select class="select sm" id="trk-date" aria-label="Tanggal QR"></select>
-        <select class="select sm" id="trk-shift" aria-label="Shift">
-            <option value="">Semua shift</option><option value="1">Shift 1 (07.30–20.00)</option><option value="2">Shift 2 (20.00–07.30)</option>
-        </select>
-        <select class="select sm" id="trk-status" aria-label="Status alur"><option value="">Semua status</option></select>
-        <select class="select sm" id="trk-code" aria-label="Filter kode"><option value="">Semua kode</option></select>
-        <select class="select sm" id="trk-code-mode" aria-label="Mode filter kode"><option value="ada">ada di kode</option><option value="tidak">tidak ada di kode</option></select>
-        <select class="select sm" id="trk-sort" aria-label="Urutan"><option value="first">Urut jam masuk</option><option value="first_desc">Terbaru dulu</option><option value="serial">Urut serial</option></select>
-        <select class="select sm" id="trk-per" aria-label="Baris per halaman"><option>25</option><option>50</option><option>100</option></select>
-    </div>
     <div class="toolbar trk-multi" style="margin-bottom:10px">
-        <textarea class="input" id="trk-q" rows="1" placeholder="Cari serial / DC code — bisa banyak sekaligus: 2115, 2140 2174 (pisahkan koma / spasi / baris baru) atau dc:401"></textarea>
+        <textarea class="input" id="trk-q" rows="1" placeholder="Ketik serial number saja — bisa banyak sekaligus: 2115, 2140 2174 (pisahkan koma / spasi / baris baru) atau dc:401"></textarea>
         <span class="note" id="trk-q-info"></span>
+    </div>
+    <div class="note" style="margin-bottom:10px">
+        Tanpa dropdown: kotak kosong menampilkan <b>tanggal terakhir yang ada datanya</b>, dan begitu serial diketik
+        pencarian langsung jalan di <b>semua tanggal</b>. Tanggal &amp; shift tiap baris ada di tabel dan tooltipnya.
     </div>
     <div class="toolbar" style="margin-bottom:10px"><span class="note">Kolom pos:</span><div class="tool-chips" id="trk-cols"></div><div id="trk-legend"></div></div>
     <div id="trk-notfound"></div>

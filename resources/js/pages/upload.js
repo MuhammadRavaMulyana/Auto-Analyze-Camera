@@ -5,7 +5,7 @@ import { fmtBytes, fmtDT, fmtInt } from '../lib/format.js';
 import { closeModal, confirmDialog, openModal, toast } from '../lib/ui.js';
 import { initChecksheet } from './checksheet.js';
 import { downloadFile } from './download.js';
-import { buildTrackingTable, notFoundNote, openBetweenPopup, qLegend, renderFlow, weightPanel } from './trace-view.js';
+import { buildTrackingTable, kindLegend, notFoundNote, openBetweenPopup, qLegend, renderFlow, weightPanel } from './trace-view.js';
 
 const ALLOWED = ['csv', 'txt', 'xlsx', 'xlsm'];
 const CHUNK_FILES = 15;
@@ -42,36 +42,22 @@ async function loadMeta(date) {
     for (const p of META.positions) {
         append(leg, el('span', {}, el('b', {}, `${p.name}: `), [0, 1, 2, 3].map((n) => `${p.base + n} `).join(''), '(log 0 Barcode · 1 Request · 2 Proses · 3 Completed)'));
     }
-    leg.append(el('div', { style: { width: '100%', marginTop: '6px' } }, el('b', {}, 'Warna kotak kode:'), qLegend()));
+    leg.append(el('div', { style: { width: '100%', marginTop: '6px' } }, el('b', {}, 'Warna kotak kode:'), qLegend()),
+        el('div', { style: { width: '100%', marginTop: '6px' } }, el('b', {}, 'Kalau kotak kosong, ada 3 kemungkinan:'), kindLegend()));
     const notes = META.stations.filter((s) => s.availability && s.availability !== 'aktif');
     if (notes.length) leg.append(el('div', { style: { width: '100%', marginTop: '6px' } }, el('b', {}, 'Status log di mesin: '),
         [...new Map(notes.map((s) => [s.availability_note, s])).values()].map((s) => el('div', { class: 'note' }, `• kode ${notes.filter((x) => x.availability_note === s.availability_note).map((x) => x.code).join(', ')}: ${s.availability_note}`))));
     fillDates();
 }
 
+// hanya "Drill per kode" yang masih punya dropdown tanggal; tracing & tabel cukup ketik serial
 function fillDates() {
-    const opts = META.dates.map((d) => el('option', { value: d.date }, `${dmy(d.date)} · ${fmtInt(d.serials)} serial`));
-    for (const id of ['#trace-date', '#drill-date', '#trk-date']) {
-        const sel = $(id);
-        const keep = sel.value;
-        clear(sel);
-        if (id === '#trace-date') sel.append(el('option', { value: '' }, 'Semua tanggal'));
-        if (!META.dates.length && id !== '#trace-date') sel.append(el('option', { value: '' }, 'Belum ada data'));
-        if (id === '#trk-date' && META.dates.length) sel.append(el('option', { value: '' }, 'Semua tanggal (untuk cari serial)'));
-        opts.forEach((o) => sel.append(o.cloneNode(true)));
-        if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
-    }
-    // filter kode & status di tabel
-    const code = $('#trk-code');
-    const keepCode = code.value;
-    clear(code).append(el('option', { value: '' }, 'Semua kode'));
-    for (const s of META.stations) code.append(el('option', { value: s.code }, `${s.code} · ${s.pos} ${s.log_label}`));
-    code.value = keepCode;
-    const st = $('#trk-status');
-    const keepSt = st.value;
-    clear(st).append(el('option', { value: '' }, 'Semua status'), el('option', { value: 'ng' }, 'Ada nilai NG (screening berat)'), el('option', { value: 'repeat' }, 'Ada pengulangan (indikasi NG)'));
-    for (const p of META.positions) st.append(el('option', { value: `stop:${p.key}` }, `Berhenti di ${p.name}`));
-    st.value = keepSt;
+    const sel = $('#drill-date');
+    const keep = sel.value;
+    clear(sel);
+    if (!META.dates.length) sel.append(el('option', { value: '' }, 'Belum ada data'));
+    META.dates.forEach((d) => sel.append(el('option', { value: d.date }, `${dmy(d.date)} · ${fmtInt(d.serials)} serial`)));
+    if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
 }
 
 /* ======================================================================= 01 UPLOAD */
@@ -203,10 +189,7 @@ async function afterBatch(batchId) {
     renderBatch(b);
     const latest = b.summary?.per_date?.[0]?.date || b.part_date_to;
     await loadMeta(latest);
-    if (latest) {
-        $('#trk-date').value = latest;
-        $('#drill-date').value = latest;
-    }
+    if (latest) $('#drill-date').value = latest;
     loadTable(1);
     renderDrillGrid();
     loadHistory(1);
@@ -314,8 +297,6 @@ function renderBatch(b) {
                     const tr = el('tr', { class: 'clickable' }, el('td', {}, el('b', {}, dmy(d.date))), el('td', { class: 'r' }, fmtInt(d.serials)),
                         el('td', { class: 'r' }, fmtInt(d.shift1)), el('td', { class: 'r' }, fmtInt(d.shift2)));
                     tr.addEventListener('click', () => {
-                        $('#trk-date').value = d.date;
-                        loadTable(1);
                         $('#logging').scrollIntoView({ behavior: 'smooth' });
                     });
                     return tr;
@@ -445,27 +426,45 @@ function fileRow(f, b) {
 /* ======================================================================= 02 TRACING */
 async function runTrace(q, date) {
     q = (q ?? $('#trace-q').value).trim();
-    date = date ?? $('#trace-date').value;
-    const shift = $('#trace-shift').value;
     const box = clear($('#trace-result'));
-    if (!q) return toast('Ketik serial number atau dc:kode dulu.', 'warn');
+    if (!q) return toast('Ketik serial number dulu.', 'warn');
     box.append(el('div', { class: 'note' }, el('span', { class: 'spinner' }), ' Mencari…'));
     try {
         const isDc = /^dc\s*[:=]?\s*\d+$/i.test(q);
-        if (date && !isDc) {
-            return renderTrace(await getJSON('/api/trace/serial', { date, serial: q }));
-        }
-        const { data } = await getJSON('/api/trace/search', { q, date, shift });
-        if (data.length === 1 && !isDc) return renderTrace(await getJSON('/api/trace/serial', { date: data[0].date, serial: data[0].serial }));
-        clear(box);
-        if (!data.length) {
-            box.append(el('div', { class: 'callout' }, icon('info', 16), `"${q}" tidak ditemukan di database${date ? ` untuk tanggal ${dmy(date)}` : ''}${shift ? ` di Shift ${shift}` : ''}. Pastikan log tanggal tersebut sudah diupload.`));
+        if (isDc) {
+            // DC code bisa milik banyak serial -> tampilkan daftarnya dulu
+            const { data } = await getJSON('/api/trace/search', { q });
+            clear(box);
+            if (!data.length) return box.append(el('div', { class: 'callout' }, icon('info', 16), `"${q}" tidak ditemukan di database.`));
+            if (data.length === 1) return renderTrace(await getJSON('/api/trace/serial', { date: data[0].date, serial: data[0].serial }));
+            box.append(el('div', { class: 'card-sub', style: { marginBottom: '8px' } }, `${data.length} serial memakai ${q} — pilih salah satu:`), choiceTable(data));
             return;
         }
-        box.append(el('div', { class: 'card-sub', style: { marginBottom: '8px' } }, `${data.length} hasil${shift ? ` (Shift ${shift})` : ''} — pilih tanggal QR:`), choiceTable(data));
+        renderTrace(await getJSON('/api/trace/serial', date ? { date, serial: q } : { serial: q }));
     } catch (e) {
         clear(box).append(el('div', { class: 'callout' }, icon('alert-octagon', 16), e.message));
     }
+}
+
+/* Kartu "kunjungan": 1 serial bisa jalan di banyak tanggal (nomor 4 digit mengulang tiap hari). */
+function visitCards(t) {
+    if (!t.visits?.length) return null;
+    const wrap = el('div', { class: 'visits' });
+    t.visits.forEach((v, i) => {
+        const active = v.date === t.date;
+        const card = el('button', { type: 'button', class: `visit${active ? ' on' : ''}`, 'aria-pressed': String(active) },
+            el('div', { class: 'v-top' }, el('b', {}, dmy(v.date)), i === 0 ? el('span', { class: 'chip chip-info' }, 'terbaru') : null,
+                v.split ? el('span', { class: 'chip chip-set' }, 'lewat tengah malam') : null),
+            el('div', { class: 'v-sub' }, `Shift ${v.shift ?? '–'} · ${v.first_at ? v.first_at.slice(11, 19) : '–'}`),
+            el('div', { class: 'v-sub note' }, `${v.codes} kode · ${fmtInt(v.events)} catatan${v.dc_codes?.length ? ` · DC ${v.dc_codes.join('/')}` : ''}`));
+        if (!active) card.addEventListener('click', () => openTrace(v.date, t.serial));
+        wrap.append(card);
+    });
+    return el('div', { class: 'visits-wrap' },
+        el('div', { class: 'card-sub' }, t.visits.length > 1
+            ? `Serial ${t.serial} tercatat di ${t.visits.length} tanggal (nomor 4 digit mengulang tiap hari). Yang terbuka: ${dmy(t.date)} — klik kartu lain untuk tanggal lain.`
+            : `Serial ${t.serial} hanya tercatat di 1 tanggal: ${dmy(t.date)}.`),
+        wrap);
 }
 
 function choiceTable(data) {
@@ -481,12 +480,11 @@ function choiceTable(data) {
 
 export async function openTrace(date, serial) {
     $('#trace-q').value = serial;
-    $('#trace-date').value = date;
     $('#tracing').scrollIntoView({ behavior: 'smooth', block: 'start' });
     const box = clear($('#trace-result'));
     box.append(el('div', { class: 'note' }, el('span', { class: 'spinner' }), ' Memuat…'));
     try {
-        renderTrace(await getJSON('/api/trace/serial', { date, serial }));
+        renderTrace(await getJSON('/api/trace/serial', date ? { date, serial } : { serial }));
     } catch (e) {
         clear(box).append(el('div', { class: 'callout' }, e.message));
     }
@@ -497,15 +495,11 @@ const ALERT_TAG = { A: 'TIDAK LEWAT', B: 'DATA TIDAK ADA', NG: 'DIULANG', NGULAN
 async function renderTrace(t) {
     const box = clear($('#trace-result'));
     if (!t.found) {
-        box.append(el('div', { class: 'callout' }, icon('info', 16), `Serial ${t.serial} tidak tercatat pada tanggal QR ${dmy(t.date)}.`));
+        box.append(el('div', { class: 'callout' }, icon('info', 16), `Serial ${t.serial} tidak ditemukan di database sama sekali. Pastikan log tanggalnya sudah diupload.`));
         if (t.other_dates?.length) box.append(el('div', { class: 'card-sub', style: { margin: '10px 0 6px' } }, 'Serial yang sama di tanggal lain:'), choiceTable(t.other_dates));
         return;
     }
-    const shift = $('#trace-shift').value;
-    if (shift && t.shift && String(t.shift) !== shift) {
-        box.append(el('div', { class: 'callout warn', style: { marginBottom: '10px' } }, icon('alert-triangle', 16),
-            `Serial ${t.serial} (tanggal QR ${dmy(t.date)}) tercatat di Shift ${t.shift}, bukan Shift ${shift}. Data tetap ditampilkan.`));
-    }
+    append(box, [visitCards(t)]);
     const q = t.analysis?.overall?.quality || 'none';
     box.append(el('div', { class: `trace-summary q-${q}` }, icon('git-branch', 18), ' ', t.summary));
     // alur pos: kotak berwarna + panah (selisih antar pos), kotak kode & pos bisa diklik
@@ -517,7 +511,7 @@ async function renderTrace(t) {
                 `total ${t.analysis?.between?.total != null ? Math.round(t.analysis.between.total / 6) / 10 : '–'} menit · `,
                 el('b', {}, 'arahkan kursor ke kotak untuk ringkasan, klik untuk detail')),
             betweenBtn),
-        qLegend());
+        qLegend(), kindLegend());
     // selisih timbangan final W1 log 3 & W2 log 3 (antar cycle & W2 − W1)
     append(box, [weightPanel(t)]);
     // penjelasan & peringatan (status log mesin yang sudah diketahui dipisah, tidak mengganggu)
@@ -533,12 +527,11 @@ async function renderTrace(t) {
     }
     // tabel format Data Logging (Tracking) untuk serial ini
     const trkBox = el('div', { class: 'table-wrap' }, el('div', { class: 'note' }, el('span', { class: 'spinner' }), ' Memuat tabel…'));
-    box.append(el('div', { class: 'card-sub', style: { margin: '14px 0 6px' } }, `Tabel tracking serial ${t.serial} (format Data Logging)${shift ? ` · Shift ${shift}` : ''}`), trkBox);
-    getJSON('/api/trace/table', { date: t.date, q: t.serial, shift, per_page: 10 })
+    box.append(el('div', { class: 'card-sub', style: { margin: '14px 0 6px' } },
+        `Tabel tracking serial ${t.serial} (format Data Logging) · tanggal QR ${dmy(t.date)} · Shift ${t.shift ?? '–'}`), trkBox);
+    getJSON('/api/trace/table', { date: t.date, q: t.serial, per_page: 10 })
         .then((d) => {
-            clear(trkBox);
-            if (!d.rows.length && shift) trkBox.append(el('div', { class: 'note', style: { padding: '8px' } }, `Tidak ada baris untuk Shift ${shift}.`));
-            else trkBox.append(buildTrackingTable(d, { positions: META.positions, onSerial: openTrace }));
+            clear(trkBox).append(buildTrackingTable(d, { positions: META.positions, onSerial: openTrace }));
         })
         .catch((e) => clear(trkBox).append(el('div', { class: 'note' }, e.message)));
     // tabel detail per kode
@@ -642,11 +635,9 @@ const hiddenPos = new Set();
 let trkPage = 1;
 let trkTimer = null;
 
+// tanpa dropdown: kosong = tanggal terakhir, ada serial = cari di semua tanggal
 function trkParams() {
-    return {
-        date: $('#trk-date').value, shift: $('#trk-shift').value, status: $('#trk-status').value, code: $('#trk-code').value,
-        code_mode: $('#trk-code-mode').value, q: $('#trk-q').value.trim(), sort: $('#trk-sort').value,
-    };
+    return { q: $('#trk-q').value.trim(), sort: 'first' };
 }
 
 async function loadTable(page = trkPage) {
@@ -654,7 +645,7 @@ async function loadTable(page = trkPage) {
     const wrap = $('#trk-table');
     wrap.classList.add('chart-loading');
     try {
-        const d = await getJSON('/api/trace/table', { ...trkParams(), page, per_page: $('#trk-per').value });
+        const d = await getJSON('/api/trace/table', { ...trkParams(), page, per_page: 50 });
         renderTableSummary(d);
         renderTable(d);
     } catch (e) {
@@ -668,7 +659,7 @@ function renderTableSummary(d) {
     const s = d.summary;
     const box = clear($('#trk-summary'));
     append(box, [
-        el('span', { class: 'chip chip-muted' }, `${fmtInt(s.serials)} serial · ${d.date ? `tanggal QR ${dmy(d.date)}` : `semua tanggal (${s.dates} tanggal QR)`}`),
+        el('span', { class: 'chip chip-muted' }, `${fmtInt(s.serials)} serial · ${d.date ? `tanggal terakhir: ${dmy(d.date)}` : `hasil pencarian di semua tanggal (${s.dates} tanggal QR)`}`),
         el('span', { class: 'chip chip-info' }, `Shift 1: ${fmtInt(s.shift1)}`),
         el('span', { class: 'chip chip-info' }, `Shift 2: ${fmtInt(s.shift2)}`),
         s.ng ? el('span', { class: 'chip chip-ng' }, icon('alert-octagon', 12), `Ada nilai NG: ${fmtInt(s.ng)}`) : null,
@@ -703,10 +694,7 @@ function initTable() {
         });
         cols.append(b);
     }
-    clear($('#trk-legend')).append(qLegend());
-    for (const id of ['#trk-date', '#trk-shift', '#trk-status', '#trk-code', '#trk-code-mode', '#trk-sort', '#trk-per']) {
-        $(id).addEventListener('change', () => loadTable(1));
-    }
+    clear($('#trk-legend')).append(qLegend(), kindLegend());
     const q = $('#trk-q');
     const grow = () => {
         q.rows = Math.min(5, Math.max(1, q.value.split('\n').length));
@@ -862,7 +850,7 @@ async function deleteBatch(b) {
     box.querySelector('.modal-head .icon-btn')?.removeAttribute('hidden');
     closeBtn.hidden = false;
     closeBtn.focus();
-    await loadMeta($('#trk-date').value).catch(() => {});
+    await loadMeta().catch(() => {});
     loadHistory();
     loadTable(1);
     renderDrillGrid();
@@ -886,7 +874,6 @@ export default async function init() {
     const latest = META.dates[0]?.date;
     if (latest) {
         await loadMeta(latest);
-        $('#trk-date').value = latest;
         $('#drill-date').value = latest;
     }
     initTable();
@@ -897,6 +884,6 @@ export default async function init() {
     if (hist?.data?.[0]) renderBatch(await getJSON(`/api/trace/batches/${hist.data[0].id}`));
     loadHistory(1);
     const url = new URL(window.location.href);
-    if (url.searchParams.get('serial')) openTrace(url.searchParams.get('date') || latest, url.searchParams.get('serial'));
+    if (url.searchParams.get('serial')) openTrace(url.searchParams.get('date') || null, url.searchParams.get('serial'));
     if (['#history', '#checksheet', '#logging'].includes(window.location.hash)) $(window.location.hash).scrollIntoView({ block: 'start' });
 }
