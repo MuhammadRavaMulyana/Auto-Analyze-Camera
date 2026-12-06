@@ -28,11 +28,8 @@
     <div class="sidebar-head">
         <div class="brand">
             <div class="brand-row">
-                <x-brand-logo :size="26"/>
-                <span class="brand-x">×</span>
-                <span class="brand-sub">{{ $ui['brand_sub'] }}</span>
+                <x-brand-logo :size="30"/>
             </div>
-            <span class="brand-ver">{{ $ui['version'] }}</span>
         </div>
         <button class="icon-btn" type="button" data-sidebar-close aria-label="Tutup menu"><x-icon name="x" :size="22"/></button>
     </div>
@@ -70,7 +67,7 @@
     <div class="topbar-left">
         <button class="icon-btn" type="button" data-sidebar-open aria-label="Buka menu"><x-icon name="menu" :size="22"/></button>
         <a href="{{ route('home') }}" class="brand-mini">
-            <x-brand-logo :size="22"/><span class="brand-x">×</span><span class="brand-sub">{{ $ui['brand_sub'] }}</span>
+            <x-brand-logo :size="24"/>
         </a>
     </div>
     <div class="topbar-title">{{ $title ?? 'Camera Auto Analysis' }}</div>

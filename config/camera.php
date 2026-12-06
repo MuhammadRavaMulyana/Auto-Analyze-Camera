@@ -56,9 +56,7 @@ return [
     |--------------------------------------------------------------------------
     */
     'ui' => [
-        'brand' => env('UI_BRAND', 'TACI'),
-        'brand_sub' => env('UI_BRAND_SUB', 'DIGITALIZATION'),
-        'version' => env('UI_VERSION', 'Version 1.0'),
+        'brand' => env('UI_BRAND', 'TACI'),   // dipakai sebagai alt text logo (public/img/taci-logo.png)
         'operator' => env('UI_OPERATOR', 'P.E Line 4'),
         'line' => env('UI_LINE', 'Line 4'),
 
