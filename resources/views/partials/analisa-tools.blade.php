@@ -206,6 +206,13 @@
 .akt-photo{position:relative;min-height:220px;border:1px solid var(--akt-line);border-radius:10px;background:#070b10;overflow:hidden;cursor:zoom-in}
 .akt-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .akt-photo .cap{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;font-size:12px;font-weight:700;color:#e6edf3;background:linear-gradient(transparent,rgba(5,9,14,.9));pointer-events:none}
+.akt-photo.is-empty{cursor:default;border-style:dashed;display:flex;align-items:center;justify-content:center}
+.akt-photo.is-empty .cap{position:static;background:none;text-align:center;font-weight:600;color:var(--akt-mute);padding:16px}
+.akt-cnt{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.akt-cnt-t{background:var(--akt-bg);border:1px solid var(--akt-line);border-radius:10px;padding:14px 16px}
+.akt-cnt-t .k{font-size:12px;font-weight:800;letter-spacing:.8px;color:var(--akt-mute);text-transform:uppercase}
+.akt-cnt-t .v{font-size:34px;font-weight:800;margin:4px 0;font-variant-numeric:tabular-nums}
+.akt-cnt-t .s{font-size:12px;color:var(--akt-mute);min-height:16px}
 .akt-lb{position:fixed;inset:0;z-index:99999;background:rgba(3,7,14,.93);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
 .akt-lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
 .akt-lb span{position:absolute;top:14px;left:20px;color:#e6edf3;font-size:15px;font-weight:700}
@@ -235,13 +242,115 @@
     var DX = {kind:'det', label:'Detection Point'}, PX = {kind:'pos', label:'Position X'}, PY = {kind:'pos', label:'Position Y'};
     function tri(name, a, b, c) { return {name:name, charts:[Object.assign({code:b}, PX), Object.assign({code:c}, PY), Object.assign({code:a}, DX)]}; }
     function duo(name, a, b) { return {name:name, charts:[{code:a, kind:'val', label:'Data 1'}, {code:b, kind:'val', label:'Data 2'}]}; }
-    function one(name, a) { return {name:name, charts:[{code:a, kind:'val', label:name}]}; }
+    // Label data sesuai kolom kedua di tabel kamera: lebar edge = "Edge Width", counter = "Count" / "Pass Count" / "Fail Count".
+    function typeLabel(name) {
+        if (name === 'Count Pass') return 'Pass Count';
+        if (name === 'Count Fail') return 'Fail Count';
+        if (name === 'Count') return 'Count';
+        return /^(Part Range|Part [12]$|Front Fail|Rear Fail|Swash to Jig)/.test(name) ? 'Edge Width' : name;
+    }
+    function one(name, a) { return {name:name, charts:[{code:a, kind:'val', label:typeLabel(name)}]}; }
 
     // ===== Susunan register =====
     // 'tri' = file lama (26 Nov): tiap tool posisi punya 3 register (Detection Point, X, Y).
     // 'duo' = file 1 Des: tiap tool posisi hanya 2 register (X, Y), tanpa Detection Point, nilai ~10x lebih besar.
     // Susunan dikenali otomatis dari isi data (lihat detectLayout).
     var TOOLS = [];
+    // ===== Urutan tampil grafik (sesuai tabel Parameter Monitoring) =====
+    // Hanya mengatur urutan tampil. Alamat register (W0016, dst) tetap dihitung dari EDGE_ORDER di bawah, jadi jangan diubah-ubah.
+    // Tool yang tidak ada di daftar ini otomatis ditaruh paling bawah dengan urutan lama.
+    var SHOW_ORDER = ['Edge Position','Rear Edge 1','Rear Edge 2','Rear Edge 3',      // 01-04
+        'Front Edge 1','Front Edge 2','Front Edge 3',                                   // 05-07
+        'Edge Width Swash','Edge Width Part','Out Part',                                // 08-10
+        'X-Axis Front 2','X-Axis Front 1','X-Axis Rear 2','X-Axis Rear 1',              // 11-14 (Front Out, Front In, Rear Out, Rear In)
+        'Y-Axis Width','Rear 1','Front 1','Front 2','Front 3','Front 4',                // 15-20
+        'Part Range','Part Range 2',                                                    // 21-22
+        'Front Fail In 1','Front Fail In 2','Front Fail In 3',                          // 23-25
+        'Front Fail Out 1','Front Fail Out 2','Front Fail Out 3',                       // 26-28
+        'Rear Fail Out 1','Rear Fail Out 2','Rear Fail Out 3',                          // 29-31
+        'Rear Fail In 1','Rear Fail In 2','Rear Fail In 3',                             // 32-34
+        'Swash to Jig',                                                                 // 35
+        'Count','Count Pass','Count Fail'];                                             // 36-38 (di luar 35 tool)
+    // Tool tambahan (gambar kedua): lebar edge, 1 grafik per tool. [nama, alamat register].
+    // PENTING: alamat W006E-W0088 diurutkan mengikuti urutan di tabel gambar kedua (tebakan, belum dicek ke data asli).
+    // Kalau nilai di grafik tidak cocok dengan tabel, tukar kode W di sini saja.
+    // ===== PROG NO 38: urutan dan nama sesuai tabel kamera terbaru (= urutan register) =====
+    // Tidak ada Edge Width Swash / Edge Width Part / Out Part / Part Range di PROG 38. PROG lain (44) memakai SHOW_ORDER di atas sampai urutannya dikirim.
+    var SHOW_ORDER_38 = ['Edge Position','Rear Edge 1','Front Edge 1','Rear Edge 2','Front Edge 2','Rear Edge 3','Front Edge 3','Jig Edge',
+        'X-Axis Front 1','X-Axis Front 2','X-Axis Rear 1','X-Axis Rear 2','Y-Axis Width',
+        'Swash to Jig','Part 1','Part 2','Front 1','Front 2','Front 3','Front 4','Rear 1',
+        'Front Fail Out 1','Front Fail Out 2','Front Fail Out 3','Front Fail In 1','Front Fail In 2','Front Fail In 3',
+        'Rear Fail Out 1','Rear Fail Out 2','Rear Fail Out 3','Rear Fail In 1','Rear Fail In 2','Rear Fail In 3',
+        'Count','Count Pass','Count Fail'];
+    var DISPLAY_38 = {'Y-Axis Width':'Y-Axis Width Race', 'Part 1':'Part Width 1', 'Part 2':'Part Width 2',
+                      'Count':'Total Data', 'Count Pass':'Total Count Pass', 'Count Fail':'Total Count Fail'};
+    // Lebar race dan counter PROG 38, berurutan dari W006E (selang 2 register tiap tool, sama seperti tool di atasnya)
+    var REG_38 = [['Front Fail Out 1','W006E'],['Front Fail Out 2','W0070'],['Front Fail Out 3','W0072'],
+        ['Front Fail In 1','W0074'],['Front Fail In 2','W0076'],['Front Fail In 3','W0078'],
+        ['Rear Fail Out 1','W007A'],['Rear Fail Out 2','W007C'],['Rear Fail Out 3','W007E'],
+        ['Rear Fail In 1','W0080'],['Rear Fail In 2','W0082'],['Rear Fail In 3','W0084'],
+        ['Count','W0086'],['Count Pass','W0088'],['Count Fail','W008A']];
+    // ===== PROG NO 44: urutan sesuai tabel kamera (= urutan register, mulai W0016) =====
+    // Di tabel, X-Axis Front Out dan Front In muncul dua kali; yang kedua diberi nama dalam 'X-Axis Front Out 2' / 'X-Axis Front In 2'
+    // (tampil tetap 'X-Axis Front Out' / 'X-Axis Front In'). 17 tool posisi, 5 tool AI (Rear 1 dulu, baru Front 1-4), sisanya satu nilai.
+    var ORDER_44 = ['Edge Position','Rear Edge 1','Rear Edge 2','Rear Edge 3','Front Edge 1','Front Edge 2','Front Edge 3',
+        'Edge Width Swash','Edge Width Part','Out Part',
+        'X-Axis Front 2','X-Axis Front 1','X-Axis Rear 2','X-Axis Rear 1','X-Axis Front Out 2','X-Axis Front In 2','Y-Axis Width',
+        'Rear 1','Front 1','Front 2','Front 3','Front 4',
+        'Part Range','Part Range 2',
+        'Front Fail In 1','Front Fail In 2','Front Fail In 3','Front Fail Out 1','Front Fail Out 2','Front Fail Out 3',
+        'Rear Fail Out 1','Rear Fail Out 2','Rear Fail Out 3','Rear Fail In 1','Rear Fail In 2','Rear Fail In 3',
+        'Swash to Jig','Count','Count Pass','Count Fail'];
+    function toolsDuo44() {
+        var c = 0x16, t = [];
+        ORDER_44.forEach(function (n, i) {
+            if (i < 17) {
+                t.push({name:n, charts:[{code:hex(c), kind:'pos', label:'Position X'}, {code:hex(c + 2), kind:'pos', label:'Position Y'}]}); c += 4;
+            } else if (i < 22) {
+                t.push({name:n, charts:[{code:hex(c), kind:'val', label:'Match Degree', pass:hex(c + 2), fail:hex(c + 4)}]}); c += 6;
+            } else { t.push(one(n, hex(c))); c += 2; }
+        });
+        return t;
+    }
+    var ORDER = SHOW_ORDER;
+    var NEW_REG = [['Part Range','W006E'],['Part Range 2','W0070'],
+        ['Front Fail In 1','W0072'],['Front Fail In 2','W0074'],['Front Fail In 3','W0076'],
+        ['Front Fail Out 1','W0078'],['Front Fail Out 2','W007A'],['Front Fail Out 3','W007C'],
+        ['Rear Fail Out 1','W007E'],['Rear Fail Out 2','W0080'],['Rear Fail Out 3','W0082'],
+        ['Rear Fail In 1','W0084'],['Rear Fail In 2','W0086'],['Rear Fail In 3','W0088']];
+    var RACE_RE = /^(Race|Front Fail|Rear Fail|Count)/;   // tool lebar race/fail dan counter: tidak ikut analisa datum
+    // ===== Tool yang alamat register-nya BELUM diketahui =====
+    // Kartunya sudah tampil di urutan yang benar. Isi alamat W di sini (contoh 'W0090'), simpan, refresh: grafiknya langsung jalan.
+    var PENDING_REG = {
+        'Edge Width Swash':{x:'', y:''},
+        'Edge Width Part':{x:'', y:''},
+        'Out Part':{x:'', y:''},
+        'Count':'', 'Count Pass':'', 'Count Fail':''
+    };
+    function pendingTools() {
+        var q = function (c) { c = String(c || '').trim().toUpperCase(); return c || 'W????'; };
+        var out = [];
+        ['Edge Width Swash', 'Edge Width Part', 'Out Part'].forEach(function (n) {
+            var r = PENDING_REG[n];
+            out.push({name:n, charts:[{code:q(r.x), kind:'pos', label:'Position X'}, {code:q(r.y), kind:'pos', label:'Position Y'}]});
+        });
+        ['Count', 'Count Pass', 'Count Fail'].forEach(function (n) {
+            out.push({name:n, charts:[{code:q(PENDING_REG[n]), kind:'val', label:typeLabel(n)}]});
+        });
+        return out;
+    }
+    // Nama tampil di judul kartu (mengikuti tabel kamera). Nama dalam kode tetap yang lama supaya foto dan analisa tidak rusak.
+    var DISPLAY_NAME = {'X-Axis Front Out 2':'X-Axis Front Out', 'X-Axis Front In 2':'X-Axis Front In', 'X-Axis Front 2':'X-Axis Front Out', 'X-Axis Front 1':'X-Axis Front In',
+                        'X-Axis Rear 2':'X-Axis Rear Out', 'X-Axis Rear 1':'X-Axis Rear In'};
+    function sortTools(list) {
+        var rank = function (n) { var i = ORDER.indexOf(n); return i < 0 ? 1000 : i; };
+        return list.map(function (t, i) { return {t:t, i:i}; })
+            .sort(function (a, b) { return rank(a.t.name) - rank(b.t.name) || a.i - b.i; })
+            .map(function (x) { return x.t; });
+    }
+    // Nomor kartu = nomor tetap di tabel Parameter Monitoring (posisi di SHOW_ORDER), bukan urutan tampil.
+    // Jadi Swash to Jig selalu 35 dan Edge Width Swash selalu 08, apa pun susunan datanya. Tool di luar tabel diberi tanda '–'.
+    function numOf(name) { var i = ORDER.indexOf(name); return i < 0 ? '–' : String(i + 1).padStart(2, '0'); }
     var EDGE_ORDER = ['Edge Position','Rear Edge 1','Front Edge 1','Rear Edge 2','Front Edge 2','Rear Edge 3','Front Edge 3',
                       'Jig Edge','X-Axis Front 1','X-Axis Front 2','X-Axis Rear 1','X-Axis Rear 2','Y-Axis Width'];
     function toolsTri() {
@@ -267,10 +376,17 @@
         // AI = integer 32-bit, tiap tool 3 slot: Score (0-100), flag Pass, flag Fail. Urutan Front 2/3 mengikuti susunan lama.
         [['Front 1','W0050'],['Front 2','W0056'],['Front 3','W005C'],['Front 4','W0062'],['Rear 1','W0068']].forEach(function (a) {
             var c = parseInt(a[1].slice(1), 16);
-            t.push({name:a[0], charts:[{code:a[1], kind:'val', label:'Score AI', pass:hex(c + 2), fail:hex(c + 4)}]});
+            t.push({name:a[0], charts:[{code:a[1], kind:'val', label:'Match Degree', pass:hex(c + 2), fail:hex(c + 4)}]});
         });
-        // Race W007A-W0082 hanya terisi di baris saat REAR 1 = Fail (jalur race untuk AI Fail). Nama pasti belum dikonfirmasi.
-        ['W007A','W007C','W007E','W0080','W0082'].forEach(function (c) { t.push(one('Race ' + c + ' (saat Rear 1 Fail)', c)); });
+        // W006E-W0088 = 14 register terakhir: Part Range dan lebar race fail (lihat NEW_REG).
+        NEW_REG.forEach(function (a) { t.push(one(a[0], a[1])); });
+        pendingTools().forEach(function (x) { t.push(x); });
+        return t;
+    }
+    // PROG 38 susunan baru: register yang sama dengan toolsDuo sampai Rear 1, lalu lebar race dan counter dari REG_38.
+    function toolsDuo38() {
+        var t = toolsDuo().filter(function (x) { return SHOW_ORDER_38.indexOf(x.name) >= 0 && !/^(Count|Part Range)/.test(x.name) && !/Fail/.test(x.name); });
+        REG_38.forEach(function (a) { t.push(one(a[0], a[1])); });
         return t;
     }
     function hex(v) { return 'W' + v.toString(16).toUpperCase().padStart(4, '0'); }
@@ -486,7 +602,7 @@
         while (svg.firstChild) svg.removeChild(svg.firstChild);
         var ok = st.vals.filter(function (v) { return v !== null; });
         if (!ok.length) {
-            el('text', {x:W / 2, y:H / 2, 'text-anchor':'middle'}, svg).textContent = 'Tidak ada data untuk kode ' + ch.code;
+            el('text', {x:W / 2, y:H / 2, 'text-anchor':'middle'}, svg).textContent = ch.code === 'W????' ? 'Alamat register belum diisi (lihat PENDING_REG)' : 'Tidak ada data untuk kode ' + ch.code;
             return;
         }
         var lo, hi;
@@ -530,6 +646,12 @@
                 pen = true;
             });
         }
+        // Data jarang (mis. lebar race yang hanya terisi saat AI Fail): sambungkan titik-titik yang ada dengan garis (tanpa penanda titik).
+        var sparse = ch.kind !== 'det' && ok.length > 0 && ok.length < n * 0.5;
+        if (sparse) {
+            d = ''; pen = false;
+            st.vals.forEach(function (v, i) { if (v === null) return; d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; });
+        }
         el('path', {d:d, fill:'none', stroke:'#4da3ff', 'stroke-width':1.4, 'stroke-linejoin':'round'}, svg);
         // penanda NG: garis merah putus-putus di jam part NG (dari ringkasan AI)
         if (SUM && SUM.s && SUM.s.list) SUM.s.list.forEach(function (e) {
@@ -543,6 +665,11 @@
             var px = (e.clientX - box.left) * (W / box.width);
             var i = Math.round((px - L) / (W - L - R) * (n - 1));
             i = Math.max(0, Math.min(n - 1, i));
+            if (sparse && st.vals[i] === null) {   // data jarang: ambil titik berisi yang paling dekat
+                var best = -1;
+                for (var q = 0; q < n; q++) { if (st.vals[q] !== null && (best < 0 || Math.abs(q - i) < Math.abs(best - i))) best = q; }
+                if (best >= 0) i = best;
+            }
             guide.setAttribute('x1', x(i)); guide.setAttribute('x2', x(i)); guide.setAttribute('opacity', .4);
             var v = st.vals[i];
             var txt = ch.kind === 'det' ? (v === 1 ? 'Detection Point 1 (terdeteksi)' : v === 0 ? 'Detection Point 0 (tidak terdeteksi)' : '–') : fmt(v);
@@ -566,9 +693,11 @@
     var PHOTOS = ['edge-position','front-edge-1','rear-edge-1','front-edge-2','rear-edge-2','front-edge-3','rear-edge-3','jig-edge',
         'x-axis-front-in','x-axis-front-out','x-axis-rear-in','x-axis-rear-out','y-axis-width','rear-1','front-1','front-2','front-3','front-4',
         'swash-to-jig','part-1','part-2','front-fail-out-1','front-fail-out-2','front-fail-out-3','front-fail-in-1','front-fail-in-2',
-        'front-fail-in-3','rear-fail-in-1','rear-fail-in-2','rear-fail-in-3','rear-fail-out-1','rear-fail-out-2','rear-fail-out-3'];
+        'front-fail-in-3','rear-fail-in-1','rear-fail-in-2','rear-fail-in-3','rear-fail-out-1','rear-fail-out-2','rear-fail-out-3',
+        // Tool baru yang belum ada gambarnya di dokumen: taruh file public/tool-img/<nama>.jpg, otomatis tampil.
+        'edge-width-swash','edge-width-part','out-part','part-range','part-range-2'];
     // Nama tool di web -> nama foto. (Di dokumen: X-AXIS FRONT 1/2, REAR 1/2 = FRONT IN/OUT, REAR IN/OUT.)
-    var PHOTO_ALIAS = {'x-axis-front-1':'x-axis-front-in', 'x-axis-front-2':'x-axis-front-out',
+    var PHOTO_ALIAS = {'x-axis-front-out-2':'x-axis-front-out', 'x-axis-front-in-2':'x-axis-front-in', 'x-axis-front-1':'x-axis-front-in', 'x-axis-front-2':'x-axis-front-out',
                        'x-axis-rear-1':'x-axis-rear-in',   'x-axis-rear-2':'x-axis-rear-out'};
     function photoSlug(name) {
         var s = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -639,14 +768,17 @@
     function addPhoto(card, name) {
         var body = card.querySelector('.akt-body'), slug = photoSlug(name);
         if (!slug || !IMG_BASE.length) { body.classList.add('no-photo'); return; }
-        var src = IMG_BASE + slug + '.jpg';
+        var src = IMG_BASE + (PROG === '38' ? '' : PROG + '/') + slug + '.jpg';   // PROG 38: tool-img/, PROG lain: tool-img/<PROG>/
         var fig = document.createElement('div'); fig.className = 'akt-photo'; fig.title = 'Klik untuk memperbesar';
         var img = new Image(); img.alt = 'Foto tool ' + name; img.loading = 'lazy';
-        img.onerror = function () { fig.remove(); body.classList.add('no-photo'); };
+        img.onerror = function () {   // foto belum ada: tetap sediakan kotak dengan ukuran sama supaya tata letak tidak berubah
+            img.remove(); fig.classList.add('is-empty'); fig.title = '';
+            cap.textContent = name + ' · foto belum ada (public/tool-img/' + slug + '.jpg)';
+        };
         img.src = src;
         var cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = name;
         fig.appendChild(img); fig.appendChild(cap);
-        fig.addEventListener('click', function () { openLightbox(src, name); });
+        fig.addEventListener('click', function () { if (!fig.classList.contains('is-empty')) openLightbox(src, name); });
         body.appendChild(fig);
     }
 
@@ -663,16 +795,19 @@
         rendered = [];
         var cnt = {1:0, 2:0, 3:0};
         TOOLS.forEach(function (tool, ti) {
+            // Count / Count Pass / Count Fail tidak digambar sebagai grafik: satu kartu ringkasan angka
+            if (tool.name === 'Count Pass' || tool.name === 'Count Fail') return;
+            if (tool.name === 'Count') { list.appendChild(countCard(data)); return; }
             var nG = tool.charts.length; cnt[nG]++;
             var det = null; tool.charts.forEach(function (c) { if (c.kind === 'det') det = c.code; });
             var card = document.createElement('article');
             card.className = 'akt-tool'; card.dataset.n = nG;
             var codes = tool.charts.map(function (c) { return c.code; }).join(' · ');
-            card.innerHTML = '<div class="akt-tool-head"><span class="akt-no">' + String(ti + 1).padStart(2, '0') + '</span>' +
+            card.innerHTML = '<div class="akt-tool-head"><span class="akt-no">' + numOf(tool.name) + '</span>' +
                 '<h3 class="akt-name"></h3>' +
                 '<span class="akt-codes">' + codes + '</span></div>' +
                 '<div class="akt-body"><div class="akt-left">' + ZBAR + '<div class="akt-row" style="--n:' + nG + '"></div></div></div>';
-            card.querySelector('.akt-name').textContent = tool.name;
+            card.querySelector('.akt-name').textContent = (PROG === '38' ? (DISPLAY_38[tool.name] || tool.name) : (DISPLAY_NAME[tool.name] || tool.name));
             var row = card.querySelector('.akt-row');
             var zoom = initZoom(card); addPhoto(card, tool.name);
             tool.charts.forEach(function (ch) {
@@ -700,6 +835,24 @@
             cnt[3] + ' × 3 grafik, ' + cnt[2] + ' × 2 grafik, ' + cnt[1] + ' × 1 grafik';
         redraw(data);
     }
+    function countCard(data) {
+        var total = data.length, pass = null, fail = null, none = 0;
+        if (LAYOUT === 'duo') {
+            var S = summarize(data);
+            if (S.cnt) { total = S.cnt.total; pass = S.cnt.good; fail = S.cnt.ng; none = 0; }
+            else { pass = S.ok + S.okstar; fail = S.ng; none = total - pass - fail; }
+        }
+        var card = document.createElement('article');
+        card.className = 'akt-tool'; card.dataset.n = '1';
+        var no = numOf('Count'), last = numOf('Count Fail');
+        card.innerHTML = '<div class="akt-tool-head"><span class="akt-no">' + (last !== no && last !== '–' ? no + '–' + last : no) + '</span>' +
+            '<h3 class="akt-name">Total Data · Pass · Fail</h3></div><div class="akt-cnt">' +
+            '<div class="akt-cnt-t"><div class="k">Total Data</div><div class="v">' + NUM(total) + '</div><div class="s">part masuk pada pilihan ini</div></div>' +
+            '<div class="akt-cnt-t"><div class="k">Total Count Pass</div><div class="v" style="color:#4ade80">' + (pass === null ? '–' : NUM(pass)) + '</div><div class="s">' + (pass === null || !total ? '' : pct(pass, total) + ' dari total') + '</div></div>' +
+            '<div class="akt-cnt-t"><div class="k">Total Count Fail</div><div class="v" style="color:#ff6b6b">' + (fail === null ? '–' : NUM(fail)) + '</div><div class="s">' + (fail === null || !total ? '' : pct(fail, total) + ' dari total') + '</div></div></div>' +
+            (none > 0 ? '<div class="akt-chart-stat" style="margin-top:8px">' + NUM(none) + ' part belum punya hasil AI (tidak masuk pass maupun fail)</div>' : '');
+        return card;
+    }
     function redraw(data) { rendered.forEach(function (r) { if (r.svg.closest('.akt-tool').style.display !== 'none') draw(r.svg, data, r.st, r.ch); }); }
 
     var curFilter = 'all', curData = [];
@@ -713,11 +866,19 @@
     // Karena itu ringkasan dihitung di sini dari CSV yang sama dengan grafik, dengan aturan routing/OK/OK*/NG dari Diagram Blok.
     var AI_SLOT = {1:'W0050', 2:'W0056', 3:'W005C', 4:'W0062'};   // FRONT 1-4 (Score; Pass = +2; Fail = +4)
     var REAR_AI = 'W0068';                                          // REAR 1
-    var RACE_COLS = ['W007A','W007C','W007E','W0080','W0082'];       // race, hanya terisi saat AI Fail
+    var RACE_COLS = ['W006E','W0070','W0072','W0074','W0076','W0078','W007A','W007C','W007E','W0080','W0082','W0084'];       // race, hanya terisi saat AI Fail
     // Batas lebar race untuk menentukan Pass. Selama null, AI Fail dihitung NG (OK* butuh batas ini).
     // Isi kalau sudah ada, contoh: {lo:28, hi:32}
     var RACE_LIMIT = null;
     var SUM = null;
+    // Alamat AI dan lebar race dibaca dari susunan tool yang aktif, jadi ringkasan OK/NG ikut benar untuk PROG 38 maupun 44.
+    function applyRegs() {
+        var f = function (n) { for (var i = 0; i < TOOLS.length; i++) if (TOOLS[i].name === n) return TOOLS[i].charts[0].code; return null; };
+        for (var k = 1; k <= 4; k++) { var c = f('Front ' + k); if (c) AI_SLOT[k] = c; }
+        var r = f('Rear 1'); if (r) REAR_AI = r;
+        var rc = TOOLS.filter(function (t) { return /^(Front|Rear) Fail /.test(t.name); }).map(function (t) { return t.charts[0].code; });
+        if (rc.length) RACE_COLS = rc;
+    }
     function slot(code, off) { return hex(parseInt(code.slice(1), 16) + off); }
     function raceVerdict(r) {      // AI Fail: OK* kalau semua lebar race Pass, selain itu NG
         if (!RACE_LIMIT) return 'NG';
@@ -878,13 +1039,13 @@
         if (t === E) return 'V1';
         if (/^(X-Axis|Y-Axis)/.test(t)) return 'V3';
         if (/Edge/.test(t)) return 'V2';
-        if (/^(Swash|Part)/.test(t)) return 'V4';
+        if (/^(Swash to Jig|Part [12])/.test(t)) return 'V4';   // Part Range bukan tool routing
         return null;
     }
     function causeHint(t) {
         var v = verdictOf(t);
         if (v) return v + ': ' + VERDICT[v].p;
-        if (/^Race/.test(t)) return 'Lebar race di luar kebiasaan: cek susunan race atau roller (V6)';
+        if (RACE_RE.test(t)) return 'Lebar race di luar kebiasaan: cek susunan race atau roller (V6)';
         return 'Cek tool ini dan datumnya';
     }
     function causeNote(rows, nA) {   // urutan cek mengikuti Tabel_Keputusan: V1/V2/V3, V4, V8, lalu V5/V6
@@ -892,7 +1053,7 @@
         var nTools = rendered.filter(function (r) { return !r.ch.fail; }).length;
         var pick = function (fn) { return st.filter(function (x) { return fn(x.t); }); };
         var g1 = pick(function (t) { return t === E; }), g2 = pick(function (t) { return t !== E && /Edge/.test(t); }),
-            g3 = pick(function (t) { return /^(X-Axis|Y-Axis)/.test(t); }), g4 = pick(function (t) { return /^(Swash|Part)/.test(t); });
+            g3 = pick(function (t) { return /^(X-Axis|Y-Axis)/.test(t); }), g4 = pick(function (t) { return /^(Swash to Jig|Part [12])/.test(t); });
         var v = null, who = [];
         if (g1.length) { v = 'V1'; who = g1; } else if (g2.length) { v = 'V2'; who = g2; } else if (g3.length) { v = 'V3'; who = g3; }
         else if (g4.length) { v = 'V4'; who = g4; } else if (nTools && st.length / nTools >= 0.3) { v = 'V8'; who = st; }
@@ -1176,7 +1337,9 @@
             ? allRows().filter(function (r) { return r._d === curDate; }).sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; })
             : st.rows.filter(function (r) { return r._d === curDate && (!wantShift || r._s === wantShift); });
         PROG = ds.prog || '38'; SOURCE = ds._src || ds.csv; LAYOUT = st.layout;
-        TOOLS = LAYOUT === 'tri' ? toolsTri() : toolsDuo();
+        ORDER = LAYOUT !== 'duo' ? SHOW_ORDER : PROG === '38' ? SHOW_ORDER_38 : PROG === '44' ? ORDER_44 : SHOW_ORDER;
+        TOOLS = sortTools(LAYOUT === 'tri' ? toolsTri() : (ORDER === SHOW_ORDER_38 ? toolsDuo38() : ORDER === ORDER_44 ? toolsDuo44() : toolsDuo()));
+        if (LAYOUT === 'duo') applyRegs();
         curData = rows;
         if (!rows.length) {
             rendered = [];
@@ -1189,8 +1352,19 @@
         info.hidden = false;
         build(rows);
         info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v30';
+        info.textContent += diagRegs(rows);
         updateSummary(rows, ds);   // dihitung sebelum grafik digambar ulang supaya penanda NG ikut tampil
         applyFilter();
+    }
+    // Cek per tanggal: kolom W yang dipakai grafik tapi kosong di CSV, dan kolom W di CSV yang belum dipakai grafik mana pun.
+    function diagRegs(rows) {
+        var used = {}, has = {};
+        TOOLS.forEach(function (t) { t.charts.forEach(function (c) { [c.code, c.pass, c.fail].forEach(function (k) { if (k && !/^Count/.test(t.name)) used[k] = t.name; }); }); });
+        rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (isW(k) && r[k]) has[k] = 1; }); });
+        var empty = Object.keys(used).filter(function (k) { return !has[k] && !/\?/.test(k); }).sort();
+        var spare = Object.keys(has).filter(function (k) { return !used[k]; }).sort();
+        return ' · Kolom terpakai tapi kosong di tanggal ini: ' + (empty.length ? empty.map(function (k) { return k + ' (' + used[k] + ')'; }).join(', ') : 'tidak ada') +
+            ' · Kolom di CSV yang belum dipakai: ' + (spare.length ? spare.join(', ') : 'tidak ada');
     }
     function onDate(v) {
         if (!v) return;
@@ -1295,7 +1469,7 @@
         return {v:v, bad:far, txt:far ? (z > 0 ? '▲ menyimpang atas' : '▼ menyimpang bawah') : 'normal', cls:far ? 'is-far' : 'is-ok'};
     }
     function measureCharts() {
-        return rendered.filter(function (r) { return !r.ch.fail && r.ch.kind !== 'det' && !/^Race/.test(r.ch.tool); });
+        return rendered.filter(function (r) { return !r.ch.fail && r.ch.kind !== 'det' && !RACE_RE.test(r.ch.tool); });
     }
 
     // ===== Klik titik NG: langsung tampil datumnya =====
@@ -1898,7 +2072,7 @@
     // Dibaca berdasarkan POSISI (nama kolom beda tiap file). Disimpan sebagai WFFF1, WFFF2, WFFF3.
     var CNT = ['WFFF1', 'WFFF2', 'WFFF3'];
     function csvCells(text) {
-        var lines = text.replace(/^﻿/, '').replace(/\r/g, '').split('\n')
+        var lines = text.replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n')
             .filter(function (l) { return l.replace(/["\s,;]/g, '') !== ''; });
         var sep = lines.length && lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
         var rows = lines.map(function (l) {
