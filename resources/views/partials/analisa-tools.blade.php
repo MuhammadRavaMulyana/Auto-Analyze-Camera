@@ -13,7 +13,7 @@
                     <button type="button" class="akt-up-b" id="aktUpFileBtn">Pilih file</button>
                 </div>
                 <div class="akt-up-chips"><span>.csv</span><span>.txt</span></div>
-                <div class="akt-up-n">Angka AI diubah otomatis ke bilangan bulat <b>32 bit</b>, file di-rename otomatis dari <b>no program + tanggal isi CSV</b>, lalu <b>disimpan di server</b> dan langsung masuk dropdown tanggal produksi dan dropdown data di samping Grafik per Tool. Tetap ada walau halaman di-refresh.</div>
+                <div class="akt-up-n">Angka AI diubah otomatis ke bilangan bulat <b>32 bit</b>, file di-rename otomatis dari <b>no program + tanggal isi CSV</b>, lalu <b>disimpan di server</b> dan langsung masuk dropdown tanggal produksi dan dropdown data di samping Grafik per Tool. File log yang berpasangan (mis. log027 + log000) yang diupload bersamaan <b>digabung otomatis</b> ke samping berdasarkan tanggal, jam, dan PROG. Tetap ada walau halaman di-refresh.</div>
             </div>
             <div class="akt-up-side">
                 <div class="akt-up-sico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg></div>
@@ -227,6 +227,9 @@
 
 <script>
 (function () {
+    var ROOT_GUARD = document.getElementById('aktRoot');
+    if (!ROOT_GUARD || ROOT_GUARD.getAttribute('data-akt-init')) return;   // sudah jalan, jangan dobel
+    ROOT_GUARD.setAttribute('data-akt-init', '1');
     // ===== Daftar tool (sesuai catatan) =====
     // kind: 'det' = titik deteksi (0/1), 'pos' = posisi, 'val' = nilai biasa
     var DX = {kind:'det', label:'Detection Point'}, PX = {kind:'pos', label:'Position X'}, PY = {kind:'pos', label:'Position Y'};
@@ -405,14 +408,7 @@
         return found;
     }
     // Daftar tanggal data. Tambah baris baru di sini setiap ada CSV baru di public/data/.
-    var DATASETS = [
-        // prog = PROG NO yang dipakai (default '38'). date = tanggal cadangan (YYYY-MM-DD) hanya untuk data yang barisnya tidak punya kolom DATE.
-        {label:'26 Nov 2026',      csv:'prog38.csv',                       json:'prog38.json', prog:'38', date:'2026-11-26'},
-        {label:'1 Des 2026 (38)',  csv:'log013_CTB261201023103_32bit.csv', prog:'38'},
-        {label:'1 Des 2026 (44)',  csv:'log014_CTB261201061436.csv',       prog:'44'},
-        {label:'2 Des 2026 (38)',  csv:'2desember.csv',                    prog:'38'},
-        {label:'3 Des 2026 (38)',  csv:'3desember38.csv',                  prog:'38'},
-        {label:'3 Des 2026 (44)',  csv:'3desember44.csv',                  prog:'44'}
+    var DATASETS = [          // sengaja kosong: sumber data hanya file yang diupload (daftar "Tersimpan di server")
     ];
     var DEFAULT_DATASET = DATASETS.length - 1;   // 0 = tanggal pertama, DATASETS.length - 1 = terbaru
     var BASE = ROOT_EL.getAttribute('data-base');
@@ -841,6 +837,7 @@
     }
     function redName(r) { return r.ch.tool + (r.ch.kind === 'pos' ? ' ' + r.ch.label.replace('Position ', '') : r.ch.kind === 'det' ? ' Detection' : ''); }
     function sideWhy(s, e) {
+        if (s.side === 'KAMERA') return 'Kolom Not Good bertambah di jam ini, tetapi AI tidak menilai Fail. Penyebab lain (mis. EDGE atau race); lihat grafik yang menyimpang di samping.' + (e.race.length ? ' · race: ' + e.race.join(', ') : '');
         var rc = e.race.length ? ' · race: ' + e.race.join(', ') : '';
         if (s.side === 'FRONT' && e.set > 1) return s.tool + ': AI menilai Fail (SET ' + e.set + ', tanpa verifikasi race)';
         return s.tool + ': AI menilai Fail' + (RACE_LIMIT ? ', lebar race di luar batas' : '; batas race belum diisi, jadi dihitung NG') + rc;
@@ -955,7 +952,7 @@
         h += chip('all', 'Semua · ' + NUM(S.ng) + ' · ratio ' + rt(S.ng));
         if (S.ngFront) h += chip('FRONT', 'FRONT · ' + NUM(S.ngFront) + ' · ratio ' + rt(S.ngFront));
         if (S.ngRear) h += chip('REAR', 'REAR · ' + NUM(S.ngRear) + ' · ratio ' + rt(S.ngRear));
-        order.forEach(function (t) { h += chip(t, t.toUpperCase() + ' AI Fail · ' + NUM(tools[t]) + ' · ratio ' + rt(tools[t])); });
+        order.forEach(function (t) { h += chip(t, (t === 'Not Good' ? 'Counter Not Good' : t.toUpperCase() + ' AI Fail') + ' · ' + NUM(tools[t]) + ' · ratio ' + rt(tools[t])); });
         h += '</div>' + hourHtml(base) + corrHtml(base) + '<div class="akt-ng-bar"><span class="akt-p-sub">Menampilkan ' + NUM(ngShown.length) + ' part' +
             (ngShown.length > 300 ? ' (300 pertama; unduh CSV untuk semuanya)' : '') + '</span><span class="sp"></span>' +
             '<button type="button" class="akt-ng-btn" data-act="csv">⬇ Unduh daftar NG (CSV)</button></div>';
@@ -969,7 +966,7 @@
                 (rm[e.i] || []).forEach(function (r) { var nm = redName(r); if (!seen[nm]) { seen[nm] = 1; others.push(nm); } });
                 var oh = others.length
                     ? others.slice(0, 8).map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + (others.length > 8 ? '<span>+' + (others.length - 8) + ' lainnya</span>' : '')
-                    : '<small>tidak ada, hanya AI yang gagal</small>';
+                    : '<small>tidak ada grafik lain yang menyimpang</small>';
                 h += '<tr><td>' + (n + 1) + '</td><td>' + esc(jam(DATA[e.i].t)) + '</td><td>' + (e.set || '–') + '</td>' +
                     '<td>' + e.sides.map(function (s) { return esc(s.side + ' · ' + s.tool); }).join('<br>') + '</td>' +
                     '<td class="r">' + e.sides.map(function (s) { return fmt(s.score); }).join(' / ') + '</td>' +
@@ -978,12 +975,12 @@
                     e.sides.map(function (s) {
                         var tl = e.sides.length > 1 ? ' ' + esc(s.tool) : '';
                         return '<button type="button" data-act="an" data-i="' + e.i + '" data-tool="' + esc(s.tool) + '">Analisa' + tl + '</button>' +
-                               '<button type="button" data-act="go" data-i="' + e.i + '" data-tool="' + esc(s.tool) + '">Lihat grafik' + tl + '</button>';
+                               (s.side === 'KAMERA' ? '' : '<button type="button" data-act="go" data-i="' + e.i + '" data-tool="' + esc(s.tool) + '">Lihat grafik' + tl + '</button>');
                     }).join('') + '</div></td></tr>';
             });
             h += '</tbody></table></div>';
         }
-        h += '<div class="akt-p-note">NG di sini adalah NG karena AI Fail. NG karena EDGE fail belum dihitung (CSV tidak punya hasil penilaian EDGE). ' +
+        h += '<div class="akt-p-note">Jumlah NG mengikuti kolom Not Good di CSV (bila ada); baris "KAMERA · Not Good" berarti AI tidak menilai Fail di jam itu. Tanpa kolom itu, NG dihitung dari AI Fail. ' +
              '"Analisa" membuka panel datum untuk part NG tersebut, sedangkan "Lihat grafik" menggulir ke grafik AI tool itu dan menyorot titik merahnya. ' +
              'NG Ratio = jumlah NG dibagi total part; garis merah putus-putus di grafik menandai jam part NG.</div>';
         ngBox.innerHTML = h; ngBox.hidden = false; ngBack.hidden = false;
@@ -1013,13 +1010,14 @@
         if (act === 'close') { closeNg(); return; }
         if (act === 'csv') { ngCsv(); return; }
         var r = ngChart(b.getAttribute('data-tool')), i = +b.getAttribute('data-i');
-        if (!r) return;
-        closeNg();
         if (act === 'an') {
+            closeNg();
             var ent = SUM && SUM.s.list.filter(function (x) { return x.i === i; })[0];
             if (ent) openNgPart(ent);
             return;
         }
+        if (!r) return;
+        closeNg();
         // act === 'go': tampilkan grafiknya (reset filter jumlah grafik kalau tersembunyi), gulir, sorot titik merahnya
         if (r.svg.closest('.akt-tool').style.display === 'none') {
             var all = root.querySelector('#aktCount .akt-chip[data-f="all"]'); if (all) all.click();
@@ -1174,7 +1172,9 @@
             return;
         }
         var wantShift = curScope === 'shift1' ? 1 : curScope === 'shift2' ? 2 : 0;
-        var rows = st.rows.filter(function (r) { return r._d === curDate && (!wantShift || r._s === wantShift); });
+        var rows = st.layout === 'duo'
+            ? allRows().filter(function (r) { return r._d === curDate; }).sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; })
+            : st.rows.filter(function (r) { return r._d === curDate && (!wantShift || r._s === wantShift); });
         PROG = ds.prog || '38'; SOURCE = ds._src || ds.csv; LAYOUT = st.layout;
         TOOLS = LAYOUT === 'tri' ? toolsTri() : toolsDuo();
         curData = rows;
@@ -1188,7 +1188,7 @@
         }
         info.hidden = false;
         build(rows);
-        info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v26';
+        info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v30';
         updateSummary(rows, ds);   // dihitung sebelum grafik digambar ulang supaya penanda NG ikut tampil
         applyFilter();
     }
@@ -1229,6 +1229,7 @@
     sel.setAttribute('aria-label', 'Pilih data (file CSV)');
     sel.addEventListener('change', function () { onDataset(+sel.value); });
     dates.appendChild(sel);
+    sel.style.display = 'none';      // grafik sudah gabungan semua file per tanggal, pilihan file tidak dipakai
     root.querySelectorAll('#aktCount .akt-chip').forEach(function (b) {
         b.addEventListener('click', function () {
             root.querySelectorAll('#aktCount .akt-chip').forEach(function (x) { x.classList.toggle('is-on', x === b); });
@@ -1298,6 +1299,39 @@
     }
 
     // ===== Klik titik NG: langsung tampil datumnya =====
+    // Klik baris datum di panel Part NG -> lompat ke grafiknya + titik berdenyut di jam part NG
+    function jumpToDatum(code, i) {
+        var r = rendered.filter(function (x) { return x.ch.code === code && !x.ch.fail; })[0];
+        if (!r) return;
+        closePanel();
+        tip.hidden = true;
+        if (r.svg.closest('.akt-tool').style.display === 'none') {
+            var all = root.querySelector('#aktCount .akt-chip[data-f="all"]'); if (all) all.click();
+        }
+        var box = r.svg.closest('.akt-chart');
+        box.scrollIntoView({behavior:'smooth', block:'center'});
+        box.classList.add('akt-flash');
+        var vals = r.st.vals, v = vals[i], marker = null;
+        var ok = vals.filter(function (x) { return x !== null; });
+        if (v !== null && v !== undefined && ok.length) {
+            var W = r.svg.clientWidth || 300, H = 170, L = 44, R = 6, T = 8, B = 20, n = vals.length;
+            var lo = Math.min.apply(null, ok), hi = Math.max.apply(null, ok);
+            if (lo === hi) { lo -= 1; hi += 1; }
+            var pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+            var cx = L + (n <= 1 ? 0 : i * (W - L - R) / (n - 1));
+            var cy = T + (hi - v) * (H - T - B) / (hi - lo);
+            marker = el('g', {class:'akt-pulse'}, r.svg);
+            el('circle', {cx:cx, cy:cy, r:9, fill:'transparent'}, marker);
+            el('circle', {cx:cx, cy:cy, r:5, fill:NGC}, marker);
+            var zs = r.svg.closest('.akt-zs');
+            if (zs && zs.scrollWidth > zs.clientWidth + 2) zs.scrollLeft = cx - zs.clientWidth / 2;
+        }
+        setTimeout(function () {
+            box.classList.remove('akt-flash');
+            if (marker && marker.parentNode) marker.parentNode.removeChild(marker);
+        }, 4500);
+    }
+
     function openNgPart(e) {
         var i = e.i, failed = e.sides.map(function (s) { return s.tool; });
         var related = {};
@@ -1317,11 +1351,16 @@
             '<div class="akt-p-wrap"><table class="akt-p-table"><thead><tr><th>Datum</th><th class="r">Nilai</th><th class="r">Rata-rata</th><th>Status</th></tr></thead><tbody>' +
             rows.map(function (r) {
                 var j = judge(r.ch, i);
-                return '<tr><td>' + esc(chartName(r.ch)) + ' <small>' + r.ch.code + '</small></td><td class="r">' + fmt(j.v) +
+                return '<tr data-code="' + r.ch.code + '" tabindex="0" style="cursor:pointer" title="Klik untuk lompat ke grafik"><td>' + esc(chartName(r.ch)) + ' <small>' + r.ch.code + '</small></td><td class="r">' + fmt(j.v) +
                     '</td><td class="r">' + fmt(r.st.mean) + '</td><td class="' + j.cls + '">' + j.txt + '</td></tr>';
             }).join('') + '</tbody></table></div>';
         panel.innerHTML = h; panel.hidden = false; back.hidden = false;
         panel.querySelector('.akt-p-close').addEventListener('click', closePanel);
+        panel.querySelectorAll('tr[data-code]').forEach(function (tr) {
+            var go = function () { jumpToDatum(tr.getAttribute('data-code'), e.i); };
+            tr.addEventListener('click', go);
+            tr.addEventListener('keydown', function (k) { if (k.key === 'Enter') go(); });
+        });
     }
 
     // ===== Klik garis merah putus-putus: lompat ke grafik tool yang NG + jelaskan dengan bahasa sederhana =====
@@ -1335,6 +1374,7 @@
         tip.hidden = true;
         var side = e.sides.filter(function (s) { return s.tool === tool; })[0] || e.sides[0];
         var r = ngChart(side.tool);
+        if (!r) { openNgPart(e); return; }     // NG dari counter: tidak ada grafik AI, buka panel datum
         if (r) {
             if (r.svg.closest('.akt-tool').style.display === 'none') {
                 var all = root.querySelector('#aktCount .akt-chip[data-f="all"]'); if (all) all.click();
@@ -1351,19 +1391,6 @@
             setTimeout(function () { box.classList.remove('akt-flash'); if (dot) dot.classList.remove('akt-pulse'); }, 4500);
         }
         return;
-        var h = '<button type="button" class="jx" data-j="x" aria-label="Tutup">✕</button>' +
-            '<div class="jt">⚠ Part NG jam ' + esc(jam(DATA[e.i].t)) + '</div><div class="jb">' +
-            e.sides.map(function (s) {
-                return 'Tool yang NG: <b>' + esc(s.side + ' · ' + s.tool) + '</b> (AI Classification menilai <b>Fail</b>, skor ' + esc(fmt(s.score)) + ').';
-            }).join('<br>') +
-            '<br>Garis merah putus-putus di grafik lain menandai jam yang sama, yaitu jam saat part ini NG.' +
-            (r ? '' : '<br><i>Grafik AI tool ini tidak tersedia di susunan data ini.</i>') + '</div><div class="ja">' +
-            e.sides.map(function (s) {
-                return '<button type="button" data-j="go" data-tool="' + esc(s.tool) + '">Ke grafik ' + esc(s.tool) + '</button>';
-            }).join('') + '<button type="button" data-j="an">Lihat analisa datum</button></div>';
-        jumpBox.innerHTML = h; jumpBox.hidden = false;
-        jumpBox._e = e;
-        clearTimeout(jumpTimer); jumpTimer = setTimeout(hideJump, 30000);
     }
     jumpBox.addEventListener('click', function (ev) {
         var b = ev.target.closest ? ev.target.closest('[data-j]') : null; if (!b) return;
@@ -1651,6 +1678,7 @@
         try {
             while (!upReady) await upTick(200);
             for (;;) {   // satu file selesai dulu, baru file berikutnya
+                await upPair();      // gabungkan file log berpasangan yang baru masuk
                 var it = UQ.filter(function (x) { return x.status === 'menunggu'; })[0]; if (!it) break;
                 it.status = 'mengubah'; upRender(); await upTick();
                 try { await upProcess(it); it.status = 'selesai'; } catch (e) { it.status = 'gagal'; it.msg = e.message || String(e); }
@@ -1670,6 +1698,8 @@
                 (upSkipped ? ' · ' + upSkipped + ' dilewati (bukan .csv/.txt)' : '') + '</div><div class="akt-up-list">';
             UQ.forEach(function (x) {
                 h += '<div class="akt-up-it"><span class="akt-up-bd s-' + x.status + '">' + lab[x.status] + '</span><b>' + esc(x.name) + '</b>' +
+                    (x.pre ? '<small>' + esc(x.pre) + '</small>' : '') +
+                    (x.warn && x.warn.length ? x.warn.map(function (w) { return '<small style="color:#fbbf24">⚠ ' + esc(w) + '</small>'; }).join('') : '') +
                     (x.status === 'selesai' ? '<small>' + esc(x.info) + '</small><small>' + esc(x.info2) + '</small>' : '') +
                     (x.status === 'gagal' ? '<small>' + esc(x.msg) + '</small><button type="button" data-retry="' + x.id + '">Ulangi</button>' : '') +
                     (x.status === 'selesai' || x.status === 'gagal' ? '<button type="button" data-hide="' + x.id + '" style="color:#8b98a5">Sembunyikan</button>' : '') + '</div>';
@@ -1745,6 +1775,351 @@
         if (ds) upDeleteSaved(ds);
     });
     upRender();
+
+    // ===== GABUNG OTOMATIS: file log berpasangan (mis. log027 + log000) disambung ke samping =====
+    // PAIR-BEGIN
+    var PAIR_MIN_ROWS = 5, PAIR_MIN_MIN = 5;     // rentang kosong dilaporkan kalau >= 5 baris atau >= 5 menit
+    var PAIR_ROLES = {date:['date','tanggal','tgl'], time:['time','jam','waktu','timestamp'], prog:['progno','prog','program','noprogram','programno']};
+    function roleOfCol(c) { var k = key(c); for (var r in PAIR_ROLES) { if (PAIR_ROLES[r].indexOf(k) >= 0) return r; } return null; }
+    function rowKey(o) {
+        var p = String(pick(o, PAIR_ROLES.prog) || '').trim(); if (p !== '' && !isNaN(parseFloat(p))) p = String(parseFloat(p));
+        return [String(pick(o, PAIR_ROLES.date) || '').trim(), String(pick(o, PAIR_ROLES.time) || '').trim(), p].join('|');
+    }
+    function wNum(c) { return parseInt(String(c).slice(1), 16); }
+    function wMin(f) { return Math.min.apply(null, f.w.map(wNum)); }
+    function wMax(f) { return Math.max.apply(null, f.w.map(wNum)); }
+    function wRange(f) { return hex(wMin(f)) + '–' + hex(wMax(f)); }
+    function keysetOf(rows) { var m = {}; rows.forEach(function (x) { m[x.k] = 1; }); return m; }
+    function sideMerge(a, b) {
+        var aLeft = wMin(a) < wMin(b) || (wMin(a) === wMin(b) && a.w.length >= b.w.length);
+        var L = aLeft ? a : b, R = aLeft ? b : a, rmap = {};
+        R.rows.forEach(function (x) { if (!(x.k in rmap)) rmap[x.k] = x; });
+        var used = {}, out = [], match = 0, onlyL = 0, onlyR = 0;
+        L.rows.forEach(function (x) {
+            var y = rmap[x.k], o = {};
+            L.idc.forEach(function (c) { o[c] = x.o[c] === undefined ? '' : x.o[c]; });
+            L.w.forEach(function (c) { o[c] = x.o[c] === undefined ? '' : x.o[c]; });
+            R.w.forEach(function (c) { o[c] = (y && y.o[c] !== undefined) ? y.o[c] : ''; });
+            if (y) { used[x.k] = 1; match++; } else onlyL++;
+            out.push({o:o, k:x.k, f:x.f, s:y ? 'B' : 'L'});
+        });
+        R.rows.forEach(function (y) {
+            if (used[y.k]) return;
+            var o = {};
+            L.idc.forEach(function (c) { var r = roleOfCol(c); o[c] = r ? (pick(y.o, PAIR_ROLES[r]) || '') : (y.o[c] === undefined ? '' : y.o[c]); });
+            L.w.forEach(function (c) { o[c] = ''; });
+            R.w.forEach(function (c) { o[c] = y.o[c] === undefined ? '' : y.o[c]; });
+            onlyR++; out.push({o:o, k:y.k, f:y.f, s:'R'});
+        });
+        var nm = function (f) { return f.items.map(function (x) { return x.name; }).join(', '); };
+        var note = 'kiri ' + wRange(L) + ' (' + nm(L) + ') + kanan ' + wRange(R) + ' (' + nm(R) + '): ' + NUM(match) + ' baris cocok, ' + NUM(onlyL) + ' hanya di kiri, ' + NUM(onlyR) + ' hanya di kanan';
+        // peringatan: rentang jam yang salah satu sisinya kosong (mis. file log pasangan tidak lengkap)
+        var tk = function (o) { return String(pick(o, PAIR_ROLES.date) || '') + ' ' + jam(String(pick(o, PAIR_ROLES.time) || '')); };
+        var srt = out.slice().sort(function (x, y) { var p = tk(x.o), q = tk(y.o); return p < q ? -1 : p > q ? 1 : 0; });
+        var mins = function (o) { var m = /(\d+):(\d+)/.exec(jam(String(pick(o, PAIR_ROLES.time) || ''))); return m ? (+m[1]) * 60 + (+m[2]) : 0; };
+        var warns = [], cur = null;
+        var close = function () {
+            if (!cur) return;
+            var dur = Math.abs(mins(cur.last) - mins(cur.first));
+            if (cur.n >= PAIR_MIN_ROWS || dur >= PAIR_MIN_MIN) {
+                var who = cur.s === 'L' ? 'kolom kanan ' + wRange(R) + ' kosong (file pasangan kanan tidak ada atau belum lengkap)' : 'kolom kiri ' + wRange(L) + ' kosong (file pasangan kiri tidak ada atau belum lengkap)';
+                warns.push(String(pick(cur.first, PAIR_ROLES.date) || '') + ' ' + jam(String(pick(cur.first, PAIR_ROLES.time) || '')).slice(0, 8) + '–' + jam(String(pick(cur.last, PAIR_ROLES.time) || '')).slice(0, 8) + ': ' + who + ', ' + NUM(cur.n) + ' baris');
+            }
+            cur = null;
+        };
+        srt.forEach(function (x) {
+            if (x.s === 'B') { close(); return; }
+            if (cur && cur.s !== x.s) close();
+            if (!cur) cur = {s:x.s, first:x.o, last:x.o, n:0};
+            cur.last = x.o; cur.n++;
+        });
+        close();
+        return {w:L.w.concat(R.w), idc:L.idc, rows:out, items:a.items.concat(b.items), keyset:keysetOf(out), sep:L.sep,
+                notes:(a.notes || []).concat(b.notes || [], [note]), warns:(a.warns || []).concat(b.warns || [], warns), merged:true};
+    }
+    function findPair(list) {
+        for (var i = 0; i < list.length; i++) for (var j = i + 1; j < list.length; j++) {
+            var a = list[i], b = list[j];
+            if (!a.w.every(function (c) { return b.w.indexOf(c) < 0; })) continue;     // kolom W harus saling melengkapi
+            var small = Object.keys(a.keyset).length <= Object.keys(b.keyset).length ? a : b, big = small === a ? b : a, ks = Object.keys(small.keyset), hit = 0;
+            ks.forEach(function (k) { if (big.keyset[k]) hit++; });
+            if (ks.length && hit / ks.length >= 0.5) return [i, j];                     // jam + PROG sama di minimal separuh baris
+        }
+        return null;
+    }
+    function famText(f) {
+        var sep = f.sep, cols = f.idc.concat(f.w);
+        var tk = function (o) { return String(pick(o, PAIR_ROLES.date) || '') + ' ' + jam(String(pick(o, PAIR_ROLES.time) || '')); };
+        var rows = f.rows.slice().sort(function (x, y) { var a = tk(x.o), b = tk(y.o); return a < b ? -1 : a > b ? 1 : 0; });
+        var clean = function (v) { return String(v === undefined || v === null ? '' : v).replace(sep === ';' ? /[;\r\n]/g : /[,\r\n]/g, ' '); };
+        return [cols.join(sep)].concat(rows.map(function (x) { return cols.map(function (c) { return clean(x.o[c]); }).join(sep); })).join('\r\n');
+    }
+    async function upPair() {
+        var wait = UQ.filter(function (x) { return x.status === 'menunggu' && !x.paired; });
+        wait.forEach(function (x) { x.paired = true; });
+        if (wait.length < 2) return;
+        var fams = {};
+        for (var i = 0; i < wait.length; i++) {
+            var it = wait[i], rows, txt;
+            try { txt = await it.file.text(); rows = parseCSVBase(txt); } catch (e) { continue; }
+            if (!rows.length) continue;
+            var ks = Object.keys(rows[0]).filter(function (k) { return k.trim() !== ''; });
+            var w = ks.filter(isW), idc = ks.filter(function (k) { return !isW(k); });
+            if (!w.length) continue;
+            var first = txt.split(/\r?\n/).filter(function (l) { return l.replace(/["\s,;]/g, '') !== ''; })[0] || '';
+            var sig = w.join('|'), F = fams[sig] || (fams[sig] = {w:w, idc:idc, rows:[], items:[], seen:{}, sep:(first.split(';').length > first.split(',').length ? ';' : ',')});
+            F.items.push(it);
+            rows.forEach(function (o) {
+                var k = rowKey(o);
+                if (F.seen[k] !== undefined && F.seen[k] !== i) return;     // baris kembar antar file dihitung sekali
+                F.seen[k] = i; F.rows.push({o:o, k:k, f:i});
+            });
+        }
+        var list = Object.keys(fams).map(function (s) { var F = fams[s]; F.keyset = keysetOf(F.rows); return F; });
+        if (list.length < 2) return;
+        for (var guard = 0; guard < 10; guard++) {
+            var p = findPair(list); if (!p) break;
+            var m = sideMerge(list[p[0]], list[p[1]]);
+            list = list.filter(function (x, n) { return n !== p[0] && n !== p[1]; }); list.push(m);
+        }
+        list.filter(function (f) { return f.merged; }).forEach(function (f) {
+            var at = UQ.indexOf(f.items[0]);
+            var nf = new File([famText(f)], 'gabungan_' + f.items.length + 'file.csv', {type:'text/csv'});
+            var merged = {id:++upId, file:nf, name:'Gabungan ' + f.items.length + ' file: ' + f.items.map(function (x) { return x.name; }).join(' + '),
+                          status:'menunggu', paired:true, pre:'Digabung otomatis · ' + f.notes.join(' | '), warn:f.warns.slice(0, 6).concat(f.warns.length > 6 ? ['+' + (f.warns.length - 6) + ' peringatan lain'] : [])};
+            UQ = UQ.filter(function (x) { return f.items.indexOf(x) < 0; });
+            UQ.splice(Math.min(at < 0 ? 0 : at, UQ.length), 0, merged);
+        });
+        upRender();
+    }
+    // PAIR-END
+
+    // ===== 3 kolom paling kanan = Total, Good, Not Good (penentu NG & NG Ratio) =====
+    // Dibaca berdasarkan POSISI (nama kolom beda tiap file). Disimpan sebagai WFFF1, WFFF2, WFFF3.
+    var CNT = ['WFFF1', 'WFFF2', 'WFFF3'];
+    function csvCells(text) {
+        var lines = text.replace(/^﻿/, '').replace(/\r/g, '').split('\n')
+            .filter(function (l) { return l.replace(/["\s,;]/g, '') !== ''; });
+        var sep = lines.length && lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
+        var rows = lines.map(function (l) {
+            return l.split(sep).map(function (s) { return s.trim().replace(/^"(.*)"$/, '$1').trim(); });
+        });
+        var n = rows.length ? rows[0].length : 0;       // buang kolom kosong di ujung kanan
+        while (n > 0 && rows.every(function (c) { return !c[n - 1]; })) n--;
+        return {rows:rows, n:n, sep:sep};
+    }
+
+    // upload: 3 kolom ini juga diubah ke 32 bit
+    var to32Base = to32;
+    to32 = function (text) {
+        var res = to32Base(text);
+        if (!res.rows) return res;
+        var c = csvCells(res.text);
+        var out = c.rows.map(function (cells, li) {
+            if (li) for (var i = Math.max(0, c.n - 3); i < c.n; i++) {
+                var raw = cells[i], v = parseFloat(raw);
+                if (!isNaN(v) && v !== 0 && Math.abs(v) < 1e-30) {
+                    cells[i] = String(f32AsInt(v)); res.changed++;
+                    if (!res.sample) res.sample = raw + ' → ' + cells[i];
+                }
+            }
+            return cells.join(c.sep);
+        });
+        res.text = out.join('\r\n');
+        return res;
+    };
+
+    // STANDAR: 3 kolom berurutan Total, Good, NG, dan semua kolom sesudahnya 0. Nama dan posisi kolom tidak dipakai.
+    // NG = kolom terakhir yang berisi. Kalau NG masih 0 semua, kolom terakhir yang berisi adalah Good.
+    function counterCols(rows) {
+        var keys = Object.keys(rows[0]).filter(isW);
+        var val = function (x) { var n = parseFloat(x); return n !== 0 && Math.abs(n) < 1e-30 ? f32AsInt(n) : n; };
+        var last = keys.length - 1;
+        while (last >= 0 && !rows.some(function (r) { var n = val(r[keys[last]]); return !isNaN(n) && n !== 0; })) last--;
+        var ends = [last, last + 1];
+        for (var e = 0; e < ends.length; e++) {
+            if (ends[e] < 2 || ends[e] >= keys.length) continue;
+            var k = keys.slice(ends[e] - 2, ends[e] + 1), act = 0, fit = 0, top = 0, good = 0;
+            rows.forEach(function (r) {
+                var v = k.map(function (c) { return val(r[c]); });
+                if (v.some(isNaN) || v.every(function (x) { return x === 0; })) return;   // sel kosong / belum menghitung
+                act++; top = Math.max(top, v[0]); good = Math.max(good, v[1]);
+                var d = v[0] - v[1] - v[2];                       // 1 = part terakhir masih diproses
+                if (v.every(function (x) { return x >= 0 && x === Math.floor(x); }) && (d === 0 || d === 1)) fit++;
+            });
+            if (top >= 5 && good >= 3 && fit >= act * 0.9) return k;
+        }
+        return null;
+    }
+    var parseCSVBase = parseCSV;
+    parseCSV = function (text) {
+        var rows = parseCSVBase(text), g = {};
+        rows.forEach(function (r) {
+            var p = pick(r, ['progno', 'prog', 'program', 'noprogram', 'programno']);
+            p = String(parseFloat(p));
+            (g[p] = g[p] || []).push(r);
+        });
+        Object.keys(g).forEach(function (p) {
+            var k = counterCols(g[p]);
+            if (k) g[p].forEach(function (r) { CNT.forEach(function (c, j) { r[c] = r[k[j]]; }); });
+        });
+        return rows;
+    };
+
+    // hitung jumlah part per baris: mendukung penanda 0/1 maupun hitungan berjalan
+    function countParts(rows) {
+        var get = function (r) { return CNT.map(function (k) { return r[k]; }); };
+        var valid = function (v) { return v.every(function (x) { return typeof x === 'number' && x >= 0; }); };
+        rows.forEach(function (r) { r._n = null; r._raw = null; r._mode = null; });
+        var ok = rows.map(get).filter(valid);
+        if (!ok.length) return;
+        // pengaman: Total harus = Good + NG di minimal 90% baris
+        if (ok.filter(function (v) { var d = v[0] - v[1] - v[2]; return d === 0 || d === 1; }).length / ok.length < 0.9) return;
+        var flag = ok.every(function (v) { return v.every(function (x) { return x <= 1; }); });
+        var prev = null;
+        rows.forEach(function (r) {
+            var v = get(r);
+            if (!valid(v)) { r._n = [0, 0, 0]; return; }
+            r._raw = v; r._mode = flag ? 'flag' : 'run';
+            if (flag) r._n = v;
+            else if (!prev) r._n = v[0] <= 1 ? v : [0, 0, 0];        // baris pertama = titik awal hitungan
+            else if (v[0] < prev[0]) r._n = v;                       // counter di-reset
+            else r._n = v.map(function (x, k) { return Math.max(0, x - prev[k]); });
+            prev = v;
+        });
+        // tidak ada satu part pun terhitung (kolom 0 semua / angka tidak berubah): jangan tampilkan 0
+        if (!rows.some(function (r) { return r._n[0] > 0; })) rows.forEach(function (r) { r._n = null; r._raw = null; r._mode = null; });
+    }
+    var annotateBase = annotate;
+    annotate = function (rows, ds) { annotateBase(rows, ds); countParts(rows); };
+
+    // ===== Angka AKHIR counter (seperti di kamera), memperhatikan jam =====
+    // Satu "segmen" = satu rangkaian counter tanpa reset (urut jam). Nilai periode = angka counter di jam terakhir periode itu
+    // dikurangi angka counter di jam terakhir periode sebelumnya (kalau segmen yang sama berlanjut dari periode sebelumnya).
+    // Segmen yang baru mulai di periode ini dihitung dari 0, jadi log yang baru direkam pada 11:33 tetap menghitung part sebelumnya.
+    var SEGC = {key:'', rows:[]};
+    function tkey(r) {
+        var m = /(\d{4}[\/-]\d{1,2}[\/-]\d{1,2})/.exec(r.t);
+        return (m ? m[1].replace(/-/g, '/') : '') + ' ' + jam(r.t);
+    }
+    function segFull() {
+        var key = curProg + '|' + DATASETS.map(function (d, i) { return d.csv + ':' + (STORE[i] && STORE[i].rows ? STORE[i].rows.length : 0); }).join(',');
+        if (SEGC.key === key) return SEGC.rows;
+        var sv = curScope, rows; curScope = 'day';
+        try { rows = allRows(); } finally { curScope = sv; }
+        rows = rows.filter(function (r) { return r._raw && r._mode === 'run'; });
+        rows.sort(function (a, b) { var x = tkey(a), y = tkey(b); return x < y ? -1 : x > y ? 1 : 0; });
+        var seg = 0, prev = null;
+        rows.forEach(function (r, i) { if (prev && r._raw[0] < prev[0]) seg++; r._seg = seg; r._ord = i; prev = r._raw; });
+        SEGC = {key:key, rows:rows};
+        return rows;
+    }
+    function finalCount(data, retried) {
+        var full = segFull(), by = {}, any = false, stale = false;
+        data.forEach(function (r) {
+            if (!r._raw || r._mode !== 'run') return;
+            if (r._seg === undefined) { stale = true; return; }
+            var s = by[r._seg] || (by[r._seg] = {lo:r, hi:r});
+            if (r._ord < s.lo._ord) s.lo = r;
+            if (r._ord > s.hi._ord) s.hi = r;
+            any = true;
+        });
+        if (stale && !retried) { SEGC.key = ''; return finalCount(data, true); }
+        if (!any) return null;
+        var c = {total:0, good:0, ng:0};
+        Object.keys(by).forEach(function (k) {
+            var s = by[k], b = full[s.lo._ord - 1], base = (b && b._seg === s.lo._seg) ? b._raw : [0, 0, 0];
+            c.total += Math.max(0, s.hi._raw[0] - base[0]);
+            c.good += Math.max(0, s.hi._raw[1] - base[1]);
+            c.ng += Math.max(0, s.hi._raw[2] - base[2]);
+        });
+        return c.total ? c : null;
+    }
+
+    var summarizeBase = summarize;
+    summarize = function (data) {
+        var o = summarizeBase(data);
+        o.cnt = null; o.aiNg = o.ng;
+        if (data.length && data.every(function (r) { return r._n; })) {
+            var c = {total:0, good:0, ng:0};
+            data.forEach(function (r) { c.total += r._n[0]; c.good += r._n[1]; c.ng += r._n[2]; });
+            var fc = finalCount(data); if (fc) c = fc;      // angka akhir counter (seperti kamera); selisih hanya cadangan
+            if (c.total) {      // kalau tidak ada hitungan, jangan tampilkan 0
+                o.cnt = c;
+                var byI = {}; o.list.forEach(function (e) { byI[e.i] = e; });
+                var merged = [];
+                data.forEach(function (r, i) {
+                    if (!(r._n[2] > 0)) return;
+                    var e = byI[i];
+                    if (!e) {
+                        var set = 0;
+                        for (var k = 1; k <= 4; k++) { if (r[AI_SLOT[k]] > 0) { set = k; break; } }
+                        e = {i:i, set:set, sides:[{side:'KAMERA', tool:'Not Good', score:null}],
+                             race:RACE_COLS.filter(function (x) { return r[x] > 0; }).map(function (x) { return x + '=' + fmt(r[x]); })};
+                    }
+                    merged.push(e);
+                });
+                o.list = merged; o.ng = c.ng; o.total = c.total;   // NG dan total mengikuti kolom CSV
+            }
+        }
+        return o;
+    };
+
+    // kartu ringkasan: Total, Good, NG, NG Ratio, Yield diambil dari 3 kolom
+    var applySummaryBase = applySummary;
+    applySummary = function () {
+        applySummaryBase();
+        var kp = document.getElementById('kpis');
+        if (!SUM || !kp) return;
+        var c = SUM.s.cnt, cards = kp.querySelectorAll('.kpi.csv-sum');
+        if (cards.length < 6) return;
+        var set = function (i, v, sub) {
+            cards[i].querySelector('.v').textContent = v;
+            if (i === 1) cards[i].querySelector('.k').textContent = 'Good';
+            if (sub !== undefined) cards[i].querySelector('.s').innerHTML = sub;
+        };
+        if (!c) { cards[4].querySelector('.s').innerHTML += '<br><b>dari flag AI</b> (kolom Total/Good/NG tidak ada)'; return; }
+        set(0, NUM(c.total));
+        set(1, NUM(c.good), 'Good (angka akhir counter)');
+        set(3, NUM(c.ng), 'Not Good (angka akhir counter)<br>AI Fail: ' + NUM(SUM.s.aiNg) + (c.ng ? ' · <u>klik detail ▸</u>' : '') +
+            (SUM.s.list.length < c.ng ? '<br><small>' + NUM(SUM.s.list.length) + ' punya jam, sisanya tercatat sebelum log mulai</small>' : ''));
+        set(4, pct(c.ng, c.total), NUM(c.ng) + ' NG / ' + NUM(c.total) + ' part');
+        set(5, pct(c.good, c.total), 'Good / Total');
+    };
+
+    // rekap harian / mingguan / bulanan
+    var ratioLineBase = ratioLine;
+    ratioLine = function (label, rows) {
+        var c = summarize(rows).cnt;
+        if (!c) return ratioLineBase(label, rows) + ' <small>(flag AI)</small>';
+        return '<b>' + esc(label) + '</b> · ' + NUM(c.total) + ' part · Good ' + NUM(c.good) + ' · NG ' + NUM(c.ng) +
+            ' · <b style="color:' + NGC + '">NG Ratio ' + pct(c.ng, c.total) + '</b>';
+    };
+
+    // ===== Ringkasan per TANGGAL: gabungan semua file (baris kembar dibuang), sinkron dengan dropdown tanggal =====
+    function dayRows(d) {
+        return allRows().filter(function (r) { return r._d === d; })
+            .sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
+    }
+    var applyFileSummary = applySummary;
+    applySummary = function () {
+        if (!SUM) return;
+        var keep = SUM.s, range = SUM.range, src = SUM.src, label = SUM.label;
+        SUM.s = summarize(dayRows(curDate)); SUM.range = 'semua file tanggal ini'; SUM.src = 'gabungan semua file'; SUM.label = dayLabel(curDate);
+        try { applyFileSummary(); } finally { SUM.s = keep; SUM.range = range; SUM.src = src; SUM.label = label; }
+    };
+    var fillDateBase = fillDateSelect;
+    fillDateSelect = function () {
+        fillDateBase();
+        if (!fDate) return;
+        var scope = curScope, n = {};
+        curScope = 'day';
+        allRows().forEach(function (r) { n[r._d] = (n[r._d] || 0) + 1; });
+        curScope = scope;
+        [].forEach.call(fDate.options, function (o) {
+            if (n[o.value]) o.textContent = dayLabel(o.value) + ' · ' + NUM(n[o.value]) + ' part (CSV)';
+        });
+    };
 
     // muat semua CSV sekali, lalu tentukan tanggal & data yang tampil
     info.hidden = false; info.textContent = 'Memuat semua data CSV…';
