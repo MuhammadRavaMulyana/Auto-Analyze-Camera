@@ -38,6 +38,17 @@ if errorlevel 1 (
     echo [1/4] MySQL sudah menyala.
 )
 
+REM tunggu MySQL siap (maks 30 detik) -- tanpa database, web cuma menampilkan error merah
+set /a TRY=0
+:waitdb
+netstat -ano | findstr /r /c:":3306 .*LISTENING" >nul
+if not errorlevel 1 goto dbready
+set /a TRY+=1
+if %TRY% geq 30 goto dbfail
+%SystemRoot%\System32\timeout.exe /t 1 /nobreak >nul
+goto waitdb
+:dbready
+
 REM ---------------------------------------------------------------- 2. Apache (phpMyAdmin)
 netstat -ano | findstr /r /c:":80 .*LISTENING" >nul
 if errorlevel 1 (
@@ -67,7 +78,7 @@ netstat -ano | findstr /r /c:":%PORT% .*LISTENING" >nul
 if not errorlevel 1 goto ready
 set /a TRIES+=1
 if %TRIES% geq 30 goto fail
-timeout /t 1 /nobreak >nul
+%SystemRoot%\System32\timeout.exe /t 1 /nobreak >nul
 goto waitweb
 
 :ready
@@ -83,12 +94,29 @@ if exist "%EDGE%" (
 echo.
 echo Website : %URL%
 echo Database: http://localhost/phpmyadmin  (database cam_analyzer)
-timeout /t 4 >nul
+%SystemRoot%\System32\timeout.exe /t 4 >nul
 exit /b 0
 
 :fail
 echo.
 echo [GAGAL] Server web belum menyala setelah 30 detik.
 echo         Cek jendela "WEB Camera Auto Analysis" di taskbar untuk pesan errornya.
+pause
+exit /b 1
+
+:dbfail
+echo.
+echo [GAGAL] MySQL tidak mau menyala, jadi website pasti menampilkan error merah
+echo         "SQLSTATE[HY000] [2002] No connection could be made...".
+echo.
+echo Pesan error terakhir dari MySQL:
+echo ----------------------------------------------------------------------
+powershell -NoProfile -Command "Get-Content '%XAMPP%\mysql\data\mysql_error.log' -Tail 60 | Select-String -Pattern 'ERROR' | Select-Object -Last 5 | ForEach-Object { $_.Line }"
+echo ----------------------------------------------------------------------
+echo.
+echo Kalau tertulis "is marked as crashed" (biasanya setelah laptop mati mendadak
+echo atau XAMPP ditutup paksa): tutup jendela ini, lalu klik 2x "Perbaiki Database.bat"
+echo di folder yang sama, tunggu sampai selesai, baru buka lagi "Buka Website.bat".
+echo Data upload/tracing TIDAK hilang -- yang diperbaiki hanya tabel sistem XAMPP.
 pause
 exit /b 1

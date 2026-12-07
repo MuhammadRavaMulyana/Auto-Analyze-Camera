@@ -82,6 +82,17 @@ Buka http://127.0.0.1:8000.
 Apache XAMPP (bila belum), server web di port 8080, lalu membuka http://127.0.0.1:8080 di Microsoft Edge. Jendela
 kecil *WEB Camera Auto Analysis* di taskbar adalah server web — jangan ditutup selama web dipakai.
 
+**Kalau website tampil error merah `SQLSTATE[HY000] [2002] No connection could be made`:** MySQL-nya tidak
+menyala. Penyebab paling sering, laptop mati mendadak / XAMPP ditutup paksa sehingga tabel sistem XAMPP
+(`mysql\db`) ditandai *marked as crashed* dan MySQL menolak start (pesannya ada di
+`C:\xampp\mysql\data\mysql_error.log`). Klik 2x **`Perbaiki Database.bat`**: MySQL dimatikan dengan rapi,
+tabel sistem dicadangkan ke `C:\xampp\mysql\backup_tabel_sistem_<tanggal>`, diperbaiki dengan
+`aria_chk --safe-recover`, diperiksa ulang, lalu MySQL dinyalakan lagi. Data upload & tracing
+(database `cam_analyzer`, InnoDB) tidak ikut disentuh. `Buka Website.bat` sendiri sekarang menunggu MySQL
+siap dulu dan berhenti dengan pesan jelas kalau MySQL gagal menyala, jadi tidak lagi membuka halaman error.
+Supaya tidak terulang: matikan MySQL lewat tombol **Stop** di XAMPP Control Panel (jangan di-End task,
+jangan langsung matikan laptop saat XAMPP masih jalan).
+
 **Data contoh** (selama file asli VS Creator belum tersedia — Fase 0): `analyzer\.venv\Scripts\python analyzer\sample_data.py`
 membuat CSV per tanggal di folder `samples/` (21–26 Nov 2026) dengan skenario uji: tetesan oli (R1), jig 7
 bergeser (R5), lighting turun saat malam (R2/R3/R4/R6), OK* naik (R7), SET 2–4 naik (R8), Total Status
