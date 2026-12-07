@@ -58,7 +58,7 @@
         "empty"
       ],
       "log3_title": null,
-      "log3_desc": "belum ada contoh file"
+      "log3_desc": "mesin Empty Weight tidak mengeluarkan log 3 / Proses - hanya log 0 (QR_Read), log 1 (REQUEST) dan log 2 (COMPLETE, berisi kolom Timbangan = berat kosong)"
     }
   ],
   "logs": [
@@ -109,6 +109,13 @@
     "_comment": "Nama standar: {POS}_MC{log}_{huruf}_{yymmdd}[_{hhmmss}][-{n}].ext  (huruf: B Barcode, R Request, C Completed = log 2, P Proses = log 3) contoh log004_Request_261124 di folder PRV/log1 -> PRV_MC1_R_261124",
     "pattern": "{pos}_MC{log}_{letter}_{date}"
   },
+  "column_aliases": {
+    "_comment": "Nama kolom mentah (alamat memori PLC) -> peran kolom, dipakai bila file tidak memakai nama kolom yyyy/mmdd/serial/dc_code. D08080-D08085 = program Empty Weight Line 1 (dipastikan dari isi file: D08080 selalu tahun, D08081 bulan-tanggal, D08082 serial, D08085 dc_code).",
+    "D08080": "yyyy",
+    "D08081": "mmdd",
+    "D08082": "serial",
+    "D08085": "dc_code"
+  },
   "ignored_folders": [
     {
       "keywords": [
@@ -146,21 +153,9 @@
       "status": "tanpa_serial",
       "note": "Program kamera Bolt Through log 3 / Proses memang tidak mengeluarkan serial number (by design). File ada, tetapi tidak bisa dicocokkan per serial."
     },
-    "50": {
-      "status": "belum_aktif",
-      "note": "Log Empty Weight belum aktif di mesin (belum mengeluarkan data)."
-    },
-    "51": {
-      "status": "belum_aktif",
-      "note": "Log Empty Weight belum aktif di mesin (belum mengeluarkan data)."
-    },
-    "52": {
-      "status": "belum_aktif",
-      "note": "Log Empty Weight belum aktif di mesin (belum mengeluarkan data)."
-    },
     "53": {
       "status": "belum_aktif",
-      "note": "Log Empty Weight belum aktif di mesin (belum mengeluarkan data)."
+      "note": "Mesin Empty Weight tidak mengeluarkan log 3 / Proses. Hasil timbang berat kosong ada di log 2 / Completed (kolom Timbangan)."
     }
   },
   "screening": {

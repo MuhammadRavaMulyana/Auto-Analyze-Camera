@@ -84,6 +84,12 @@ def type_table() -> list[tuple[str, int]]:
 
 
 @lru_cache(maxsize=1)
+def col_aliases() -> dict[str, str]:
+    """Nama kolom mentah (alamat PLC) -> peran kolom, mis. D08082 -> serial (stations.json)."""
+    return {norm(k): v for k, v in (cfg().get("column_aliases") or {}).items() if not k.startswith("_")}
+
+
+@lru_cache(maxsize=1)
 def log3_owner() -> dict[str, str]:
     return {norm(p["log3_title"]): p["key"] for p in positions() if p.get("log3_title")}
 
@@ -126,6 +132,27 @@ def _is_header(cells: list[str]) -> bool:
     return "DATANO" in n or ("DATE" in n and "TIME" in n and "INTERVAL" in n)
 
 
+def _synth_header(lines: list[str], delim: str) -> tuple[int, str, list[str]] | None:
+    """File log tanpa baris header (mis. Empty Weight log0 lama): judul lalu langsung baris data.
+
+    Hanya diterima bila judulnya memang judul log mesin yang dikenal (QR_Read / REQUEST / ...)
+    dan baris-barisnya berbentuk "nomor, tanggal, jam, interval, ..." supaya file lain tidak ikut
+    terbaca sebagai log mesin. Nama kolom dikosongkan: isinya dikenali dari pola data (parse_rows).
+    """
+    ti = next((i for i, ln in enumerate(lines[:5]) if ln.strip()), None)
+    if ti is None:
+        return None
+    title = " ".join(c for c in _cells(lines[ti], delim) if c)
+    if not title or not any(norm(title).startswith(t) for t, _ in type_table()):
+        return None
+    data = [_cells(ln, delim) for ln in lines[ti + 1:ti + 21] if ln.strip()]
+    ok = [r for r in data if len(r) >= 6 and re.fullmatch(r"\d+", r[0].strip() or "x") and _scan(r[1], r[2]) is not None]
+    if len(ok) < 3 or len(ok) < 0.8 * len(data):
+        return None
+    width = max(len(r) for r in data)
+    return ti, title, ["DATA No", "DATE", "TIME", "INTERVAL"] + [""] * max(0, width - 4)
+
+
 def read_table(path: Path) -> LogTable:
     ext = path.suffix.lower()
     if ext in (".xlsx", ".xlsm"):
@@ -163,6 +190,13 @@ def read_table(path: Path) -> LogTable:
         if hi is not None:
             break
     if hi is None:
+        for d in (",", ";", "	"):
+            syn = _synth_header(lines, d)
+            if syn:
+                ti, title, header = syn
+                rows = [_cells(ln, d) for ln in lines[ti + 1:] if ln.strip()]
+                return LogTable(title=title, header=header, rows=rows, header_index=ti, fmt="text",
+                                delimiter=d, encoding=enc, lines=lines)
         raise NotMachineLog("header DATA No / DATE / TIME tidak ditemukan")
     title = ""
     for i in range(hi - 1, -1, -1):
@@ -326,7 +360,7 @@ class Parsed:
 
 
 EXTRA_SKIP = {"DATANO", "DATE", "TIME", "INTERVAL", "YYYY", "MMDD", "SERIAL", "DCCODE"}
-MEASURES = {"WEIGHT": "Berat", "TORQUE": "Torsi", "TIMBAGNAN": "Berat akhir"}
+MEASURES = {"WEIGHT": "Berat", "TORQUE": "Torsi", "TIMBAGNAN": "Berat akhir", "TIMBANGAN": "Berat kosong"}
 
 
 def _int(s) -> int | None:
@@ -354,24 +388,62 @@ def _scan(d: str, t: str) -> datetime | None:
         return None
 
 
+def _find_cols(r: list[str], start: int = 4) -> tuple[int, int, int] | None:
+    """Kolom (tahun, bulan-tanggal, serial) dari pola isi 1 baris, untuk file tanpa nama kolom.
+
+    Dicari tiga kolom berurutan: tahun 2015-2099, lalu mmdd yang membentuk tanggal sah, lalu angka
+    serial. Lebar baris boleh berbeda-beda dalam 1 file (mesin Empty Weight menambah kolom dc_code
+    di tengah file), karena itu dihitung per baris.
+    """
+    for i in range(start, len(r) - 2):
+        y, md = _int(r[i]), _int(r[i + 1])
+        if y is None or md is None or not (2015 <= y <= 2099):
+            continue
+        try:
+            date(y, md // 100, md % 100)
+        except ValueError:
+            continue
+        if re.fullmatch(r"\d{1,6}", (r[i + 2] or "").strip()):
+            return i, i + 1, i + 2
+    return None
+
+
 def parse_rows(table: LogTable) -> Parsed:
     out = Parsed()
     idx = {}
     for i, h in enumerate(table.header):
         idx.setdefault(norm(h), i)
     special_dm = {"DM01200", "DM01201", "DM01202"} <= set(idx)
-    c_serial = idx.get("SERIAL", idx.get("DM01202") if special_dm else None)
-    c_yyyy = idx.get("YYYY", idx.get("DM01200") if special_dm else None)
-    c_mmdd = idx.get("MMDD", idx.get("DM01201") if special_dm else None)
-    c_dc = idx.get("DCCODE")
+    alias = col_aliases()
+    role = {}
+    for i, h in enumerate(table.header):
+        if norm(h) in alias:
+            role.setdefault(alias[norm(h)], i)
+    c_serial = idx.get("SERIAL", idx.get("DM01202") if special_dm else role.get("serial"))
+    c_yyyy = idx.get("YYYY", idx.get("DM01200") if special_dm else role.get("yyyy"))
+    c_mmdd = idx.get("MMDD", idx.get("DM01201") if special_dm else role.get("mmdd"))
+    c_dc = idx.get("DCCODE", role.get("dc_code"))
     c_date, c_time = idx.get("DATE"), idx.get("TIME")
     measure = next(((idx[k], lbl) for k, lbl in MEASURES.items() if k in idx), None)
     if special_dm and "SERIAL" not in idx:
         out.notes.append("format khusus dikenali: DM01200 = tahun, DM01201 = bulan-tanggal, DM01202 = serial")
+    if role and "SERIAL" not in idx:
+        out.notes.append("nama kolom mentah dikenali: "
+                         + ", ".join(f"{h.strip()} = {alias[norm(h)]}" for h in table.header if norm(h) in alias))
+    used = {c for c in (c_serial, c_yyyy, c_mmdd, c_dc) if c is not None}
     extra_cols = [(h, i) for i, h in enumerate(table.header)
-                  if norm(h) and norm(h) not in EXTRA_SKIP and not (special_dm and norm(h) in {"DM01200", "DM01201", "DM01202"})
+                  if norm(h) and norm(h) not in EXTRA_SKIP and i not in used
                   and (measure is None or i != measure[0])]
-    out.has_serial = c_serial is not None
+
+    # file tanpa nama kolom sama sekali: kolom tahun/bulan-tanggal/serial dikenali dari pola isi baris
+    named = [h for h in table.header if norm(h) and norm(h) not in {"DATANO", "DATE", "TIME", "INTERVAL"}]
+    sample = [r for r in table.rows[:50] if any(c.strip() for c in r)]
+    infer = (c_serial is None and not named and len(sample) >= 5
+             and sum(_find_cols(r) is not None for r in sample) >= 0.5 * len(sample))
+    if infer:
+        out.notes.append("file tidak punya baris nama kolom - kolom tahun, bulan-tanggal, serial "
+                         "(dan dc_code bila ada) dikenali dari pola isi baris")
+    out.has_serial = c_serial is not None or infer
     get = lambda r, c: r[c] if c is not None and c < len(r) else ""  # noqa: E731
 
     for n, r in enumerate(table.rows, start=table.header_index + 2):
@@ -388,20 +460,28 @@ def parse_rows(table: LogTable) -> Parsed:
             out.scan_to = ts if out.scan_to is None or ts > out.scan_to else out.scan_to
         if not out.has_serial:
             continue
-        raw_serial = get(r, c_serial).strip()
+        cs, cy, cm, cd = c_serial, c_yyyy, c_mmdd, c_dc
+        if infer:
+            found = _find_cols(r)
+            if found is None:
+                out.skipped += 1
+                continue
+            cy, cm, cs = found
+            cd = cy - 1 if cy > 4 else None
+        raw_serial = get(r, cs).strip()
         if not re.fullmatch(r"\d{1,6}", raw_serial):
             out.skipped += 1
             continue
         serial = raw_serial.zfill(4)
         part_date, source = None, "qr"
-        y, md = _int(get(r, c_yyyy)), _int(get(r, c_mmdd))
+        y, md = _int(get(r, cy)), _int(get(r, cm))
         if y and md is not None and 2015 <= y <= 2099:
             try:
                 part_date = date(y, md // 100, md % 100)
             except ValueError:
                 part_date = None
         if part_date is None:
-            if c_yyyy is not None or c_mmdd is not None:
+            if cy is not None or cm is not None:
                 # kolom tanggal QR ada tapi isinya rusak
                 pass
             if clock_ok:
@@ -411,7 +491,7 @@ def parse_rows(table: LogTable) -> Parsed:
                 continue
         elif out.first_valid_qr is None:
             out.first_valid_qr = part_date
-        dc = _int(get(r, c_dc))
+        dc = _int(get(r, cd))
         prod_date, sh = (shiftmod.assign_one(ts) if clock_ok else (None, None))
         mval = _float(get(r, measure[0])) if measure else None
         extra = {h.strip(): get(r, i).strip() for h, i in extra_cols if get(r, i).strip()}
@@ -844,6 +924,11 @@ def batch_summary(conn, batch_id: int) -> dict:
                                           f"{c['code']} dari upload sebelumnya — data lama tetap dipakai."})
                 continue
             if c["files"] == 0:
+                av = (cfg().get("availability") or {}).get(str(c["code"]))
+                if av:  # status mesin sudah diketahui (stations.json) -> bukan peringatan, cukup keterangan
+                    alerts.append({"level": "info", "pos": p["key"], "code": c["code"],
+                                   "title": f"{label}: memang belum ada di mesin", "msg": av["note"]})
+                    continue
                 why = "folder ada tetapi berisi 0 file" if c["empty_dir"] else "tidak ada file untuk log ini (di upload ini maupun di database)"
                 alerts.append({"level": "warn", "pos": p["key"], "code": c["code"], "title": f"{label}: tidak ada data",
                                "msg": f"{why}. Baris {log_info(c['log_no'])['label']} pada {p['name']} akan kosong."})

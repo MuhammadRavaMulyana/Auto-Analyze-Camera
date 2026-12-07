@@ -164,7 +164,7 @@ Standar ada di `analyzer/config/stations.json` (dibaca Python **dan** Laravel; t
 | Weight 2     | 20 | 21 | 22 | 23 | `Data_fin_wei` — hanya kolom Timbagnan, **tanpa serial** |
 | Camera BT    | 30 | 31 | 32 | 33 | `CAMERA_BOLT_THROUGH` — DC_CODE, LONG, SHORT, **tanpa serial** |
 | PRV          | 40 | 41 | 42 | 43 | `Tightening` — DM01200 = tahun, DM01201 = mmdd, DM01202 = serial |
-| Empty Weight | 50 | 51 | 52 | 53 | belum ada contoh file |
+| Empty Weight | 50 | 51 | 52 | 53 | mesin **tidak punya log 3** — berat kosong justru ada di log 2 (kolom `Timbangan`) |
 
 * **Identitas barang** = tanggal QR (`yyyy` + `mmdd` di log) + serial 4 digit (serial reset tiap hari). DC code = atribut.
 * **Nama log mesin** (nama di mesin memang tertukar dengan dugaan awal): log 0 **Barcode**, log 1 **Request**,
@@ -194,7 +194,18 @@ Standar ada di `analyzer/config/stations.json` (dibaca Python **dan** Laravel; t
   sehingga ratusan file selesai dalam beberapa klik (`POST /api/trace/files/assign-bulk`, 1 proses engine, 1 kali relink tanggal).
   Log 3 tidak terpengaruh: posnya dikenali dari isi file.
 * **Dilewati**: folder `CSVL1` (data master mesin) dan semua yang berkaitan dengan *camera trustberring* / model CTB.
-* **Jam mesin salah** (tahun 2000, PRV lama): tanggal barang tetap dari QR, jam ditandai tidak valid (tidak dipakai untuk urutan/shift).
+* **Jam mesin salah** (tahun 2000, PRV lama & seluruh Empty Weight): tanggal barang tetap dari QR, jam ditandai tidak valid (tidak dipakai untuk urutan/shift).
+* **Empty Weight (pos 5, aktif sejak 07-12-2026)** — program mesinnya menulis log dengan cara sendiri, jadi ada 3 hal
+  yang ditangani khusus (semuanya dari isi file, nama folder tetap tidak dipakai untuk tanggal):
+
+  | Hal | Yang terjadi di file mesin | Yang dilakukan sistem |
+  |---|---|---|
+  | Nama kolom | header memakai alamat memori PLC: `D08085,D08080,D08081,D08082` (+ `Timbangan`) | diterjemahkan lewat `stations.json` → `column_aliases`: `D08085` = dc_code, `D08080` = tahun, `D08081` = mmdd, `D08082` = serial |
+  | Tidak ada baris header | file log0 pertama hanya berisi judul `"QR_Read"` lalu langsung data, dan **lebar barisnya berubah di tengah file** (7 kolom → 8 kolom saat dc_code mulai ditulis) | kolom tahun/mmdd/serial dicari **per baris** dari polanya (tahun 2015–2099 → mmdd yang membentuk tanggal sah → angka serial), dc_code = kolom tepat sebelum tahun. Pengaman: hanya untuk file yang judulnya memang judul log mesin |
+  | Jam mesin tahun 2000 | kolom `DATE` seluruhnya `2000/03/28` (jam PLC belum diset) | tanggal barang tetap dari `D08080`/`D08081`, jam ditandai tidak valid, nama file standar memakai tanggal dari data (`EW_MC0_B_261204.csv`, bukan `…_000328`) |
+
+  Hasil timbang **berat kosong** ada di **log 2 / Completed** (kolom `Timbangan`), bukan di log 3 — mesin Empty Weight
+  memang tidak mengeluarkan log 3, dan itu tercatat sebagai status mesin (kode 53), bukan peringatan data hilang.
 * **Data duplikat** aman: satu catatan unik per (kode, tanggal QR, serial, jam). Upload ulang folder yang sama tidak menggandakan data.
   Serial yang tercatat > 1× di satu kode = **diulang** (indikasi NG / retry) dan ditandai di tracing & tabel.
 * **Alasan kolom kosong** di tracing: *tidak lewat* (log ada untuk tanggal itu, serial tidak ada) vs *tidak bisa
@@ -239,9 +250,9 @@ otomatis bila ada file berstatus **Perlu pilih pos** / **Gagal**, supaya tidak a
 **Nama file standar bisa diklik** di pop-up kode & tabel detail per kode → langsung mengunduh CSV standar file itu
 (`GET /api/trace/files/{id}/download`) sebagai bukti mentah di balik angka yang ditampilkan.
 
-**Status log di mesin** (`stations.json` → `availability`): kode 21 = sedang diperbaiki di mesin; kode 50–53 =
-Empty Weight belum aktif; kode 23 & 33 = program tidak mengeluarkan serial (by design). Ditampilkan sebagai catatan,
-bukan peringatan data hilang.
+**Status log di mesin** (`stations.json` → `availability`): kode 21 = sedang diperbaiki di mesin; kode 53 = mesin
+Empty Weight tidak mengeluarkan log 3; kode 23 & 33 = program tidak mengeluarkan serial (by design). Ditampilkan
+sebagai catatan, bukan peringatan data hilang. Kode 50–52 (Empty Weight log 0/1/2) sudah aktif sejak 07-12-2026.
 
 **Tanpa dropdown tanggal & shift** (revisi 04-12-2026, permintaan manajer): di *02 Tracing* cukup ketik serial
 number; sistem mencari di semua tanggal dan membuka **kunjungan terbaru**. Serial 4 digit adalah nomor urut harian
@@ -256,7 +267,7 @@ juga tanpa dropdown: kosong = tanggal terakhir, ada serial = cari di semua tangg
 |---|---|---|
 | `tidak_lewat` | merah tipis | File log tanggal itu ADA & serial lain tercatat, serial ini tidak → barang memang tidak lewat / QR tidak terbaca |
 | `file_belum_ada` | biru garis miring | File log-nya belum diunduh/diupload sampai tanggal itu (mis. kode 10 terakhir 02-12 padahal part jalan 03-12) → **bukan** berarti tidak lewat |
-| `status_mesin` | abu polos | Mesin memang belum mengeluarkan data: kode 21 diperbaiki, 50–53 belum aktif, 23 & 33 tanpa serial by design |
+| `status_mesin` | abu polos | Mesin memang belum mengeluarkan data: kode 21 diperbaiki, 53 tidak ada di mesin, 23 & 33 tanpa serial by design |
 
 **Data Logging (Tracking)**: kotak cari menerima banyak serial sekaligus (`2115, 2140 2174` / baris baru). Export Excel (dibuat Laravel → dirender `cli.py xlsx-render`): sheet
 *Tracking* (matriks berwarna + status + resume per serial), *Alur per Serial* (kotak pos + panah selisih + matriks),

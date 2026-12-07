@@ -30,6 +30,17 @@ SAMPLES = {
     "cbt3": '"CAMERA_BOLT_THROUGH"\n' + HDR + ',"DC_CODE","LONG","SHORT"\n'
             '         0,2026/10/20,18:38:25,         0, 932, 0, 765848\n',
     "camera_ai": 'No,Date,Time,Result\n1,2026/11/24,10:00:00,OK\n',
+    # Empty Weight: nama kolom memakai alamat memori PLC, kolom Timbangan = berat kosong
+    "ew_complete": '"COMPLETE"\n' + HDR + ',"D08085","D08080","D08081","D08082","Timbangan"\n'
+                   '         0,2000/03/28,16:36:18,         0,0243,2026,1204,2836,3480\n'
+                   '         0,2000/03/28,16:36:33,         0,0243,2026,1204,2954,3477\n',
+    # Empty Weight log0 lama: tidak ada baris nama kolom, dan lebar baris berubah di tengah file
+    "ew_qr_tanpa_header": '"QR_Read"\n'
+                          '         0,2000/03/28,04:35:30,         0,2026,1204,0850\n'
+                          '         0,2000/03/28,04:35:44,         0,2026,1204,0883\n'
+                          '         0,2000/03/28,04:35:58,         0,2026,1204,0897\n'
+                          '         0,2000/03/30,11:09:27,         0,0409,2026,1205,3701\n'
+                          '         0,2000/03/30,11:09:42,         0,0409,2026,1205,3702\n',
 }
 
 
@@ -147,6 +158,47 @@ class TraceTest(unittest.TestCase):
         e = trace.parse_rows(self.table("weight1")).events[0]
         self.assertEqual((e["serial"], e["dc_code"], e["date_source"]), ("0151", 233, "scan"))
         self.assertEqual(e["measure_value"], 11339)
+
+    # ------------------------------------------------------------------ Empty Weight
+    def test_empty_weight_plc_column_names(self):
+        """D08085/D08080/D08081/D08082 (stations.json -> column_aliases) dibaca sebagai dc_code/yyyy/mmdd/serial."""
+        t = self.table("ew_complete")
+        det = trace.detect(t, "log001_COMPLETE_000328.csv", "05.Empty Weight/log2/log001_COMPLETE_000328.csv")
+        self.assertEqual((det.pos_key, det.log_no), ("EW", 2))
+        self.assertEqual(trace.code_of(det.pos_key, det.log_no), 52)
+        ps = trace.parse_rows(t)
+        self.assertTrue(ps.has_serial)
+        self.assertEqual(len(ps.events), 2)
+        e = ps.events[0]
+        self.assertEqual(e["serial"], "2836")
+        self.assertEqual(e["part_date"], date(2026, 12, 4))     # dari D08080/D08081, bukan dari jam mesin
+        self.assertEqual(e["dc_code"], 243)
+        self.assertEqual(e["date_source"], "qr")
+        self.assertEqual(e["clock_ok"], 0)                      # jam mesin masih di tahun 2000
+        self.assertEqual((e["measure_value"], e["measure_label"]), (3480.0, "Berat kosong"))
+        self.assertIsNone(e["extra"])                           # kolom PLC tidak diulang lagi di "extra"
+        self.assertEqual(ps.bad_clock, 2)
+
+    def test_empty_weight_file_without_header_row(self):
+        """File hanya berisi judul lalu langsung data: kolom dikenali dari pola isi tiap baris."""
+        t = self.table("ew_qr_tanpa_header")
+        self.assertEqual(trace.norm(t.title), "QRREAD")
+        det = trace.detect(t, "log000_QR_READ_000328.csv", "05.Empty Weight/log0/log000_QR_READ_000328.csv")
+        self.assertEqual((det.pos_key, det.log_no), ("EW", 0))
+        ps = trace.parse_rows(t)
+        self.assertEqual([e["serial"] for e in ps.events], ["0850", "0883", "0897", "3701", "3702"])
+        self.assertEqual(ps.events[0]["part_date"], date(2026, 12, 4))
+        self.assertIsNone(ps.events[0]["dc_code"])              # baris 7 kolom: belum ada dc_code
+        self.assertEqual(ps.events[3]["part_date"], date(2026, 12, 5))
+        self.assertEqual(ps.events[3]["dc_code"], 409)          # baris 8 kolom: dc_code tepat sebelum tahun
+        self.assertEqual(ps.first_valid_qr, date(2026, 12, 4))  # dipakai sebagai tanggal nama file standar
+
+    def test_file_without_header_and_without_known_title_is_rejected(self):
+        """Pengaman: file lain yang kebetulan berbentuk tabel tidak ikut dibaca sebagai log mesin."""
+        p = self.dir / "lain.csv"
+        p.write_text('"Rekap Harian"\n0,2026/12/04,04:35:30,0,2026,1204,0850\n' * 3, encoding="utf-8")
+        with self.assertRaises(trace.NotMachineLog):
+            trace.read_table(p)
 
     def test_files_without_serial(self):
         for key in ("w2_final", "cbt3"):
