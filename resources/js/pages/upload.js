@@ -158,9 +158,22 @@ async function startUpload(items, emptyDirs = []) {
                 fd.append('paths[]', it.path);
             }
             const base = sentBytes;
-            await postForm(`/api/trace/batches/${batchId}/files`, fd, (loaded) => {
+            const url = `/api/trace/batches/${batchId}/files`;
+            const onProgress = (loaded) => {
                 progress('Mengupload file ke server…', 40 * ((base + loaded) / Math.max(1, totalBytes)), `${fmtInt(sentFiles)} / ${fmtInt(list.length)} file`);
-            });
+            };
+            for (let attempt = 1; ; attempt++) {
+                try {
+                    await postForm(url, fd, onProgress);
+                    break;
+                } catch (error) {
+                    if (!error.retryable || attempt >= 3) throw error;
+                    const message = `Koneksi terputus. Mengulang potongan upload (${attempt}/2)…`;
+                    logLine('warn', message);
+                    progress(message, 40 * (base / Math.max(1, totalBytes)), '');
+                    await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+                }
+            }
             sentBytes += ch.reduce((a, it) => a + it.file.size, 0);
             sentFiles += ch.length;
             progress(null, 40 * (sentBytes / Math.max(1, totalBytes)), `${fmtInt(sentFiles)} / ${fmtInt(list.length)} file`);

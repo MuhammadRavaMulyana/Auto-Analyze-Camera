@@ -21,6 +21,7 @@ from pathlib import Path
 
 def render(spec: dict, out: Path) -> dict:
     from openpyxl import Workbook
+    from openpyxl.chart import LineChart, Reference
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.cell_range import CellRange
@@ -73,6 +74,23 @@ def render(spec: dict, out: Path) -> dict:
         if sh.get("landscape"):
             ws.page_setup.orientation = "landscape"
             ws.page_setup.fitToWidth = 1
+    for sh in spec.get("sheets") or []:
+        if not sh.get("charts"):
+            continue
+        data = wb["Data"]
+        ws = wb[sh["title"]]
+        for i, item in enumerate(sh["charts"]):
+            chart = LineChart()
+            chart.title = item["title"]
+            chart.display_blanks = "gap"
+            chart.legend = None
+            chart.width = 21
+            chart.height = 9
+            chart.x_axis.title = "Waktu kamera"
+            chart.add_data(Reference(data, min_col=item["column"], min_row=1, max_row=data.max_row), titles_from_data=True)
+            chart.set_categories(Reference(data, min_col=1, min_row=2, max_row=data.max_row))
+            chart.x_axis.tickLblSkip = max(1, (data.max_row - 1) // 8)
+            ws.add_chart(chart, f"{'A' if i % 2 == 0 else 'M'}{1 + (i // 2) * 19}")
     wb.remove(proto_ws)
     if not wb.worksheets:
         wb.create_sheet("Kosong")

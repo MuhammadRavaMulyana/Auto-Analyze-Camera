@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\TraceExcel;
 use Illuminate\Http\Request;
 
 /**
@@ -48,11 +49,60 @@ class AnalisaKameraDataController extends Controller
         return response()->json($this->read());
     }
 
+    public function excel(Request $request, TraceExcel $excel)
+    {
+        $data = $request->validate([
+            'program' => 'required|in:38,44',
+            'date' => 'required|date_format:Y-m-d',
+            'scope' => 'required|in:shift1,shift2,day',
+            'registers' => 'required|array|max:100',
+            'registers.*' => ['required', 'distinct', 'regex:/^W[0-9A-F]{4}$/'],
+            'rows' => 'required|array|max:15000',
+            'rows.*' => 'required|array|size:'.(count((array) $request->input('registers')) + 1),
+            'charts' => 'required|array|max:100',
+            'charts.*.register' => 'required|string',
+            'charts.*.title' => 'required|string|max:120',
+        ]);
+
+        $cells = [[1, 1, 'Waktu kamera', 'head']];
+        $offsets = [];
+        foreach ($data['registers'] as $i => $register) {
+            $offsets[$register] = $i + 2;
+            $cells[] = [1, $i + 2, $register, 'head'];
+        }
+        foreach ($data['rows'] as $i => $row) {
+            abort_unless(is_string($row[0] ?? null) && preg_match('/^\d{4}[\/-]\d{1,2}[\/-]\d{1,2} \d{1,2}:\d{2}:\d{2}$/D', $row[0]), 422, 'Waktu kamera tidak valid.');
+            $cells[] = [$i + 2, 1, $row[0]];
+            foreach ($data['registers'] as $j => $register) {
+                $value = $row[$j + 1] ?? null;
+                abort_unless($value === null || is_int($value) || is_float($value), 422, 'Nilai register harus berupa angka.');
+                if ($value !== null) {
+                    $cells[] = [$i + 2, $offsets[$register], $value];
+                }
+            }
+        }
+        $charts = [];
+        foreach ($data['charts'] as $chart) {
+            $column = $offsets[$chart['register']] ?? null;
+            if ($column) {
+                $charts[] = ['title' => $chart['title'], 'column' => $column];
+            }
+        }
+        $name = "PROG{$data['program']}_{$data['date']}_{$data['scope']}.xlsx";
+        $path = $excel->render([
+            ['title' => 'Grafik', 'charts' => $charts],
+            ['title' => 'Data', 'widths' => [24], 'freeze' => 'B2', 'cells' => $cells],
+        ], $name);
+
+        return response()->download($path, $name)->deleteFileAfterSend(true);
+    }
+
     public function store(Request $request)
     {
         $request->validate([
             'file' => 'required|file|max:51200',   // 50 MB
             'meta' => 'required|string',
+            'versioned' => 'sometimes|boolean',
         ]);
 
         $meta = json_decode($request->input('meta'), true);
@@ -65,7 +115,23 @@ class AnalisaKameraDataController extends Controller
             return response()->json(['message' => 'nama file tidak valid: ' . $name], 422);
         }
 
-        $request->file('file')->move($this->dir(), $name);   // nama sama = ditimpa
+        $input = fopen($request->file('file')->getPathname(), 'rb');
+        $output = tmpfile();
+        abort_unless($input && $output, 500, 'Tidak bisa membuka file upload.');
+        try {
+            $conversion = $this->convertRegisters($input, $output);
+            rewind($output);
+            if ($request->boolean('versioned')) {
+                $hash = hash_init('sha256');
+                hash_update_stream($hash, $output);
+                $name = pathinfo($name, PATHINFO_FILENAME).'_'.substr(hash_final($hash), 0, 20).'.csv';
+                rewind($output);
+            }
+            abort_unless(file_put_contents($this->dir().'/'.$name, $output, LOCK_EX) !== false, 500, 'Tidak bisa menyimpan CSV.');
+        } finally {
+            fclose($input);
+            fclose($output);
+        }
 
         $rows = array_filter($this->read(), function ($m) use ($name) {
             return ($m['csv'] ?? '') !== $name;
@@ -79,7 +145,49 @@ class AnalisaKameraDataController extends Controller
         }
         $this->write($rows);
 
-        return response()->json(['ok' => true, 'csv' => $name]);
+        return response()->json(['ok' => true, 'csv' => $name] + $conversion);
+    }
+
+    private function convertRegisters($input, $output): array
+    {
+        do {
+            $line = fgets($input);
+            abort_if($line === false, 422, 'File CSV kosong.');
+            $line = preg_replace('/^\xEF\xBB\xBF/', '', $line);
+        } while (trim($line, "\" ,;\t\r\n") === '');
+
+        $comma = str_getcsv(trim($line), ',', '"', '');
+        $semicolon = str_getcsv(trim($line), ';', '"', '');
+        $delimiter = count($semicolon) > count($comma) ? ';' : ',';
+        $header = array_map('trim', $delimiter === ';' ? $semicolon : $comma);
+        $registers = array_keys(preg_grep('/^W[0-9A-F]{4}$/i', $header));
+        abort_unless($registers, 422, 'Kolom W-register tidak ditemukan.');
+        fputcsv($output, $header, $delimiter, '"', '');
+        $changed = 0;
+        $sample = null;
+        while (($row = fgetcsv($input, 0, $delimiter, '"', '')) !== false) {
+            if ($row === [null]) {
+                continue;
+            }
+            foreach ($registers as $column) {
+                $raw = trim($row[$column] ?? '');
+                if (!is_numeric($raw)) {
+                    continue;
+                }
+                $value = (float) $raw;
+                if ($value !== 0.0 && abs($value) < 1e-30) {
+                    $integer = unpack('l', pack('f', $value))[1];
+                    if ($integer !== 0 && $integer !== -2147483648) {
+                        $row[$column] = (string) $integer;
+                        $sample ??= $raw.' → '.$integer;
+                        $changed++;
+                    }
+                }
+            }
+            abort_if(fputcsv($output, $row, $delimiter, '"', '') === false, 500, 'Tidak bisa menulis CSV hasil konversi.');
+        }
+
+        return ['changed' => $changed, 'sample' => $sample];
     }
 
     public function destroy(Request $request)

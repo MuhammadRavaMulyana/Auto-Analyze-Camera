@@ -6,17 +6,37 @@ use App\Services\CameraData;
 use App\Support\CameraRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class PartController extends Controller
 {
     public function __construct(private CameraData $data) {}
 
-    public function logs()
+    public function logs(Request $request)
     {
+        $dates = $this->data->availableDates();
+        $hasReference = Storage::disk('local')->exists('monitoring/prog-38-reference.json');
+        if ($hasReference && ($request->query('source') === 'prog38' || (!$dates && !$request->filled('source') && !$request->filled('date')))) {
+            $log = Storage::disk('local')->json('monitoring/prog-38-reference.json');
+            $rows = $log['rows'] ?? [];
+            $perPage = 50;
+            $lastPage = max(1, (int) ceil(count($rows) / $perPage));
+            $page = min($lastPage, max(1, $request->integer('page', 1)));
+            return view('pages.logs-prog38', [
+                'rows' => new LengthAwarePaginator(array_slice($rows, ($page - 1) * $perPage, $perPage, true), count($rows), $perPage, $page, [
+                    'path' => route('logs'),
+                    'query' => ['source' => 'prog38'],
+                ]),
+                'registers' => $log['registers'] ?? [],
+            ]);
+        }
+
         return view('pages.logs', [
-            'dates' => $this->data->availableDates(),
+            'dates' => $dates,
             'latest' => $this->data->latestDate(),
+            'hasReference' => $hasReference,
         ]);
     }
 

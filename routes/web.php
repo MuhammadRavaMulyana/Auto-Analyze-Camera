@@ -28,6 +28,7 @@ Route::get('/thresholds', [ThresholdController::class, 'index'])->name('threshol
 // ---------------------------------------------------------------- Analisa Kamera: upload CSV 32 bit (disimpan di public/data)
 Route::get('/analisa-kamera/datasets', [AnalisaKameraDataController::class, 'index'])->name('analisa-kamera.datasets');
 Route::post('/analisa-kamera/datasets', [AnalisaKameraDataController::class, 'store'])->name('analisa-kamera.datasets.store');
+Route::post('/analisa-kamera/excel', [AnalisaKameraDataController::class, 'excel'])->name('analisa-kamera.excel');
 Route::delete('/analisa-kamera/datasets', [AnalisaKameraDataController::class, 'destroy'])->name('analisa-kamera.datasets.destroy');
 
 // ---------------------------------------------------------------- JSON API (dipakai frontend)

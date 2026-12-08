@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\CameraData;
 use App\Support\CameraRegistry;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,12 +16,41 @@ class MonitoringController extends Controller
 
     public function index(Request $request)
     {
+        $partsDates = $this->data->availableDates();
+        $dates = collect($this->datumRecords())->countBy(fn ($row) => $row['date'])
+            ->map(fn ($count, $date) => ['date' => $date, 'parts' => $count, 'datum' => true])
+            ->merge(collect($partsDates)->keyBy('date'))->sortKeysDesc();
+        $date = $request->filled('date') ? $this->prodDate($request, $this->data) : ($dates->first()['date'] ?? $this->data->latestDate());
+        if (!$partsDates && $dates->isNotEmpty() && !$dates->has($date)) {
+            return redirect()->route('monitoring', array_merge($request->query(), [
+                'date' => $dates->first()['date'],
+                'scope' => 'day',
+                'model' => '*',
+            ]));
+        }
+
         return view('pages.monitoring', [
-            'dates' => $this->data->availableDates(),
-            'date' => $this->prodDate($request, $this->data),
+            'dates' => $dates,
+            'date' => $date,
             'scope' => CameraData::validScope($request->query('scope')),
             'tool' => (string) $request->query('tool', 'PART'),
         ]);
+    }
+
+    private function datumRecords(): array
+    {
+        $log = Storage::disk('local')->json('monitoring/prog-38-reference.json');
+        $records = [];
+        foreach ($log['rows'] ?? [] as $row) {
+            if (!array_filter(array_slice($row, 1))) {
+                continue;
+            }
+            $time = Carbon::parse($row[0], config('app.timezone'));
+            $shift = CameraRegistry::shiftOf($time);
+            $records[] = ['date' => $shift['prod_date'], 'shift' => $shift['shift'], 'time' => $row[0]];
+        }
+
+        return $records;
     }
 
     public function datum()
@@ -39,6 +69,8 @@ class MonitoringController extends Controller
         $this->data->ensureFresh($date);
         $runs = $this->data->runs($date, $model);
         $run = $runs[$scope];
+        $datumDate = collect($model === '*' ? $this->datumRecords() : [])->where('date', $date);
+        $datumRows = $datumDate->filter(fn ($row) => $scope === 'day' || $scope === 'shift'.$row['shift']);
 
         $toolFindings = [];
         foreach ($run['findings'] ?? [] as $f) {
@@ -86,6 +118,11 @@ class MonitoringController extends Controller
             'models' => $this->data->modelsFor($date),
             'window' => $this->window($date, $scope),
             'run' => $run ? collect($run)->except(['stats'])->all() : null,
+            'datum' => $datumDate->isEmpty() ? null : [
+                'count' => $datumRows->count(),
+                'first_at' => $datumRows->min('time'),
+                'last_at' => $datumRows->max('time'),
+            ],
             'stats' => $run['stats'] ?? [],
             'scopes' => $scopes,
             'tool_findings' => $toolFindings,

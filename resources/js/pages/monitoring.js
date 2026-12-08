@@ -1,6 +1,6 @@
-import { getJSON, sendJSON } from '../lib/api.js';
+import { getJSON } from '../lib/api.js';
 import { bars, C, destroy, downloadPNG, FAIL_STYLE, histogram, legend, runChart, segbar, SET_COLORS } from '../lib/charts.js';
-import { $, $$, clear, el, icon, pageData, setBusy } from '../lib/dom.js';
+import { $, $$, clear, el, icon, pageData } from '../lib/dom.js';
 import { fmtDT, fmtFixed, fmtInt, fmtNum, fmtPct, SCOPE_LABEL } from '../lib/format.js';
 import { showPart } from '../lib/part-modal.js';
 import { sevChip, statusChip, toast } from '../lib/ui.js';
@@ -166,6 +166,10 @@ function renderOverview(ov) {
             { type: 'rect', color: C.critical, label: `NG · F ${fmtInt(sum.front?.NG)} / R ${fmtInt(sum.rear?.NG)}` },
         ]));
 
+    const datumSummary = $('#datum-summary');
+    datumSummary.classList.toggle('hidden', !ov.datum);
+    datumSummary.textContent = ov.datum ? `PROG NO 38 ? ${fmtInt(ov.datum.count)} rekaman pada periode ini.` : '';
+
     // status titik di chip tool
     const rank = { critical: 3, warning: 2, info: 1 };
     $$('.tool-chip[data-tool]').forEach((b) => {
@@ -216,24 +220,16 @@ function initControls() {
     $('#f-next').addEventListener('click', () => step(-1));
 
     const segBtns = $$('#f-scope button');
-    const markScope = () => segBtns.forEach((b) => b.classList.toggle('active', b.dataset.scope === state.scope));
+    const markScope = () => segBtns.forEach((b) => {
+        const active = b.dataset.scope === state.scope;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+    });
     markScope();
     segBtns.forEach((b) => b.addEventListener('click', () => { state.scope = b.dataset.scope; markScope(); loadAll(); }));
 
     $('#f-model').addEventListener('change', (e) => { state.model = e.target.value; loadAll(); });
 
-    $$('[data-export]').forEach((b) => b.addEventListener('click', async () => {
-        setBusy(b, true, 'Membuat…');
-        try {
-            const r = await sendJSON('POST', '/api/exports', { date: state.date, scope: state.scope, model: state.model, format: b.dataset.export });
-            toast(`${r.export.file_name} siap (${fmtInt(r.export.parts)} part).`);
-            window.location.href = r.export.url;
-        } catch (e) {
-            toast(`Export gagal: ${e.message}`, 'err', 7000);
-        } finally {
-            setBusy(b, false);
-        }
-    }));
 }
 
 export default async function init() {

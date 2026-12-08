@@ -43,13 +43,22 @@ class TraceController extends Controller
 
     public function uploadFiles(Request $request, int $batch): JsonResponse
     {
-        abort_unless(DB::table('trace_batches')->where('id', $batch)->exists(), 404, 'Batch tidak ditemukan');
         $request->validate([
             'files' => ['required', 'array', 'max:20'],
             'files.*' => ['file', 'max:'.(int) config('camera.upload_max_kb', 40960)],
             'paths' => ['nullable', 'array'],
             'paths.*' => ['nullable', 'string', 'max:600'],
         ], ['files.*.uploaded' => 'Upload gagal (cek batas upload_max_filesize / post_max_size di php.ini).']);
+
+        return DB::transaction(function () use ($request, $batch) {
+            abort_unless(DB::table('trace_batches')->where('id', $batch)->lockForUpdate()->first(), 404, 'Batch tidak ditemukan');
+
+            return $this->saveUploadedFiles($request, $batch);
+        });
+    }
+
+    private function saveUploadedFiles(Request $request, int $batch): JsonResponse
+    {
         $paths = $request->input('paths', []);
         $saved = [];
         $skipped = [];
@@ -63,11 +72,25 @@ class TraceController extends Controller
             }
             $rel = $this->safeRel($paths[$i] ?? $name, $name);
             $dir = "trace/batch_{$batch}/raw/".trim(dirname($rel), './');
+            $hash = hash_file('sha256', $file->getPathname());
+            $existing = DB::table('trace_files')->where('batch_id', $batch)
+                ->where('relative_path', $rel)->where('file_hash', $hash)->first(['id', 'stored_path']);
+            if ($existing && Storage::disk('local')->exists($existing->stored_path)) {
+                $saved[] = $existing->id;
+
+                continue;
+            }
             $stored = $file->storeAs(rtrim($dir, '/'), basename($rel), 'local');
+            abort_unless($stored, 500, 'File upload tidak dapat disimpan.');
             $full = Storage::disk('local')->path($stored);
+            if ($existing) {
+                $saved[] = $existing->id;
+
+                continue;
+            }
             $id = DB::table('trace_files')->insertGetId([
                 'batch_id' => $batch, 'original_name' => $name, 'relative_path' => $rel,
-                'file_hash' => hash_file('sha256', $full), 'file_size' => filesize($full) ?: 0,
+                'file_hash' => $hash, 'file_size' => filesize($full) ?: 0,
                 'stored_path' => $stored, 'status' => 'uploaded', 'created_at' => now(), 'updated_at' => now(),
             ]);
             $saved[] = $id;

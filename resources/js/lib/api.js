@@ -165,7 +165,7 @@ export function postForm(url, formData, onProgress) {
             if (xhr.status >= 200 && xhr.status < 300) resolve(data);
             else reject(new Error(firstError(data) || (xhr.status === 413 ? 'File terlalu besar untuk server (post_max_size).' : `Upload gagal (HTTP ${xhr.status})`)));
         };
-        xhr.onerror = () => reject(new Error('Koneksi ke server terputus.'));
+        xhr.onerror = () => reject(Object.assign(new Error('Koneksi ke server terputus.'), { retryable: true }));
         xhr.send(formData);
     });
 }

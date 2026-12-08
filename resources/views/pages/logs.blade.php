@@ -16,6 +16,9 @@
         <input class="input sm" id="f-model" placeholder="Semua model" style="width:150px">
     </div>
     <span class="spacer"></span>
+    @if ($hasReference)
+        <a class="btn sm" href="{{ route('logs', ['source' => 'prog38']) }}">Log PROG NO 38</a>
+    @endif
     <div class="note" style="max-width:520px">Satu baris = satu part. Tool yang tidak jalan ditampilkan kosong (–), bukan nol. Klik baris untuk melihat nilai 20 tool &amp; jalur routing.</div>
 </div>
 <section class="panel">
