@@ -13,7 +13,7 @@
                     <button type="button" class="akt-up-b" id="aktUpFileBtn">Pilih file</button>
                 </div>
                 <div class="akt-up-chips"><span>.csv</span><span>.txt</span></div>
-                <div class="akt-up-n">Register AI dan counter yang dikodekan sebagai float otomatis dibaca sebagai bilangan bulat <b>32-bit</b>. Nilai ukur desimal dipertahankan. Setiap file hasil konversi, file di-rename otomatis dari <b>no program + tanggal isi CSV</b>, lalu <b>disimpan di server</b> dan langsung masuk dropdown tanggal produksi dan dropdown data di samping Grafik per Tool. File log yang berpasangan (mis. log027 + log000) yang diupload bersamaan <b>digabung otomatis</b> ke samping berdasarkan tanggal, jam, dan PROG. Tetap ada walau halaman di-refresh.</div>
+                <div class="akt-up-n">Setiap CSV atau TXT di dalam folder maupun yang dipilih langsung otomatis dikonversi dan disimpan di server. Register AI dan counter yang dikodekan sebagai float dibaca sebagai bilangan bulat <b>32-bit</b>. Nilai ukur desimal dipertahankan. Data tampil di Grafik per Tool sesuai PROG dan tanggal produksi.</div>
             </div>
             <div class="akt-up-side">
                 <div class="akt-up-sico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg></div>
@@ -2038,10 +2038,10 @@
         for (var i = DATASETS.length - 1; i >= 0; i--) { if (DATASETS[i].saved && DATASETS[i].csv === csv) { DATASETS.splice(i, 1); STORE.splice(i, 1); } }
         upRender(); afterRemove(cur);
     }
-    function upAdd(files) {
+    function upAdd(files, fromFolder = false) {
         [].slice.call(files).forEach(function (f) {
             if (!/\.(csv|txt)$/i.test(f.name)) { upSkipped++; return; }
-            UQ.push({id:++upId, file:f, name:f.name, status:'menunggu'});
+            UQ.push({id:++upId, file:f, name:f.webkitRelativePath || f.name, fromFolder:fromFolder || Boolean(f.webkitRelativePath), status:'menunggu'});
         });
         upRender(); upRun();
     }
@@ -2059,14 +2059,16 @@
     }
     document.getElementById('aktUpFileBtn').addEventListener('click', function () { upFiles.click(); });
     document.getElementById('aktUpDirBtn').addEventListener('click', function () { upDir.click(); });
-    [upFiles, upDir].forEach(function (inp) { inp.addEventListener('change', function () { upAdd(inp.files); inp.value = ''; }); });
+    [upFiles, upDir].forEach(function (inp) { inp.addEventListener('change', function () { upAdd(inp.files, inp === upDir); inp.value = ''; }); });
     ['dragenter', 'dragover'].forEach(function (ev) { upDrop.addEventListener(ev, function (e) { e.preventDefault(); upDrop.classList.add('is-over'); }); });
     ['dragleave', 'drop'].forEach(function (ev) { upDrop.addEventListener(ev, function (e) { e.preventDefault(); upDrop.classList.remove('is-over'); }); });
     upDrop.addEventListener('drop', function (e) {
         var items = e.dataTransfer && e.dataTransfer.items, ents = [];
         if (items && items.length && items[0].webkitGetAsEntry) {
             for (var i = 0; i < items.length; i++) { var en = items[i].webkitGetAsEntry(); if (en) ents.push(en); }
-            var out = []; Promise.all(ents.map(function (en) { return upEntryFiles(en, out); })).then(function () { upAdd(out); });
+            var out = []; Promise.all(ents.map(function (en) { return upEntryFiles(en, out); })).then(function () {
+                upAdd(out, ents.some(function (en) { return en.isDirectory; }));
+            });
         } else if (e.dataTransfer) upAdd(e.dataTransfer.files);
     });
     upSum.addEventListener('click', function (e) {
@@ -2159,7 +2161,7 @@
         return [cols.join(sep)].concat(rows.map(function (x) { return cols.map(function (c) { return clean(x.o[c]); }).join(sep); })).join('\r\n');
     }
     async function upPair() {
-        var wait = UQ.filter(function (x) { return x.status === 'menunggu' && !x.paired; });
+        var wait = UQ.filter(function (x) { return x.status === 'menunggu' && !x.paired && !x.fromFolder; });
         wait.forEach(function (x) { x.paired = true; });
         if (wait.length < 2) return;
         var fams = {};
