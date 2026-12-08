@@ -1270,24 +1270,23 @@
     // Tanggal produksi = 07.30 sampai 07.30 hari berikutnya. Shift 1 07.30-20.00, Shift 2 20.00-07.30.
     var STORE = [], ALL_DATES = {}, curDS = 0, curDate = '', curScope = 'day', curProg = '38';
     function progOf(i) { return DATASETS[i].prog || '38'; }
-    // tanggal & jumlah part dihitung per PROG NO, supaya 38 dan 44 tidak tercampur
+    // Daftar tanggal mencakup semua program. Data grafik tetap mengikuti program aktif.
     function calcDates() {
         ALL_DATES = {};
-        STORE.forEach(function (st, i) { if (st.rows && progOf(i) === curProg) Object.keys(st.dates).forEach(function (d) { ALL_DATES[d] = (ALL_DATES[d] || 0) + st.dates[d]; }); });
+        STORE.forEach(function (st, i) {
+            if (!st.rows) return;
+            Object.keys(st.dates).forEach(function (d) {
+                (ALL_DATES[d] ||= new Set()).add(progOf(i));
+            });
+        });
     }
-    function pickProg() {
-        var has = function (i) { return STORE[i] && STORE[i].rows && Object.keys(STORE[i].dates).length; };
-        for (var i = 0; i < DATASETS.length; i++) if (progOf(i) === '38' && has(i)) return '38';
-        for (i = 0; i < DATASETS.length; i++) if (has(i)) return progOf(i);
-        return '38';
+    function programsOn(date) {
+        return Array.from(ALL_DATES[date] || []).sort(function (a, b) { return a.localeCompare(b, undefined, {numeric:true}); });
     }
     function onProg(p) {
-        curProg = p; calcDates();
-        var keys = Object.keys(ALL_DATES).sort().reverse();
-        if (!keys.length) { list.innerHTML = '<div class="akt-empty">Belum ada data untuk PROG NO ' + esc(p) + '.</div>'; return; }
-        if (!ALL_DATES[curDate]) curDate = keys[0];
-        for (var i = 0; i < DATASETS.length; i++) { if (datesOf(i)[curDate] && progOf(i) === curProg) { curDS = i; break; } }
-        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
+        if (!ALL_DATES[curDate]?.has(p)) return;
+        curProg = p;
+        onDate(curDate);
     }
     var progBtns = [], onCls = ['is-on'], progGroupEl = null;
     var topPlaced = false;
@@ -1307,14 +1306,16 @@
     // Tombol PROG NO dipasang di bar filter atas (di sebelah Periode) dengan meniru tampilan tombol Periode.
     // Kalau bar filter atas tidak ditemukan, tombol tetap muncul di bagian Grafik per Tool.
     function buildProgChips() {
-        var ps = [];
-        DATASETS.forEach(function (d) { var p = d.prog || '38'; if (ps.indexOf(p) < 0) ps.push(p); });
-        ps.sort();
+        var ps = programsOn(curDate);
         if (progBtns.length) {
             if (progBtns.map(function (x) { return x.p; }).join('|') === ps.join('|')) { markProg(); return; }
             // ada PROG baru (atau PROG hilang) setelah upload/hapus: bangun ulang tombolnya
             if (progGroupEl && progGroupEl.parentNode) progGroupEl.parentNode.removeChild(progGroupEl);
             progGroupEl = null; progBtns = []; topPlaced = false; onCls = ['is-on'];
+        }
+        if (!ps.length) {
+            document.getElementById('aktProg').replaceChildren();
+            return;
         }
         var scope = document.getElementById('f-scope'), wrap = scope && scope.parentNode, placed = false;
         if (scope && wrap && wrap.children.length > 1 && scope.querySelector('button')) {
@@ -1377,7 +1378,7 @@
         if (!fDate) return;
         var keys = Object.keys(ALL_DATES).sort().reverse();
         fDate.innerHTML = keys.map(function (d) {
-            return '<option value="' + d + '">' + dayLabel(d) + ' · ' + NUM(ALL_DATES[d]) + ' part (CSV)</option>';
+            return '<option value="' + d + '">' + dayLabel(d) + ' · ' + NUM(ALL_DATES[d].size) + ' PROG</option>';
         }).join('');
         fDate.value = curDate;
     }
@@ -1433,12 +1434,13 @@
             ' · Kolom di CSV yang belum dipakai: ' + (spare.length ? spare.join(', ') : 'tidak ada');
     }
     function onDate(v) {
-        if (!v) return;
+        if (!ALL_DATES[v]) return;
         curDate = v;
-        if (!datesOf(curDS)[v]) {
-            for (var i = 0; i < DATASETS.length; i++) { if (datesOf(i)[v] && progOf(i) === curProg) { curDS = i; break; } }
+        if (!ALL_DATES[v].has(curProg)) curProg = programsOn(v)[0];
+        if (!datesOf(curDS)[v] || progOf(curDS) !== curProg) {
+            curDS = DATASETS.findIndex(function (_, i) { return datesOf(i)[v] && progOf(i) === curProg; });
         }
-        fillDatasetSelect(); render();
+        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
     }
     function onDataset(i) {
         curDS = i;
@@ -2022,14 +2024,11 @@
         upSum.innerHTML = h;
     }
     function afterRemove(cur) {   // pilih ulang data yang tampil setelah ada file dihapus
-        var keep = DATASETS.indexOf(cur);
-        if (keep >= 0) { curDS = keep; calcDates(); fillDateSelect(); fillDatasetSelect(); render(); return; }
-        curProg = pickProg(); calcDates();
+        curDS = DATASETS.indexOf(cur);
+        calcDates();
         var keys = Object.keys(ALL_DATES).sort().reverse();
-        if (!keys.length) { rendered = []; list.innerHTML = '<div class="akt-empty">Belum ada data. Unggah file CSV atau daftarkan di DATASETS.</div>'; fillDateSelect(); fillDatasetSelect(); return; }
-        curDate = keys[0];
-        for (var j = 0; j < DATASETS.length; j++) { if (datesOf(j)[curDate] && progOf(j) === curProg) { curDS = j; break; } }
-        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
+        if (!keys.length) { curDate = ''; buildProgChips(); rendered = []; list.innerHTML = '<div class="akt-empty">Belum ada data. Unggah file CSV atau daftarkan di DATASETS.</div>'; fillDateSelect(); fillDatasetSelect(); return; }
+        onDate(ALL_DATES[curDate] ? curDate : keys[0]);
     }
     async function upDeleteSaved(csv) {
         if (!confirm('Hapus ' + csv + ' dari server? Grafik dari file ini ikut hilang.')) return;
@@ -2340,17 +2339,32 @@
     summarize = function (data) {
         var o = summarizeBase(data);
         o.cnt = null; o.aiNg = o.ng;
-        if (data.some(hasLog5)) {
+        if (data.some(hasLog5) || PROG === '49') {
             o.total = sharedPartCount(data);
             var readings = new Map();
-            data.forEach(function (r, i) {
-                if (!hasLog5(r)) return;
-                var values = ['W0096','W0098','W009A'].map(function (k) { return r[k]; });
-                if (values.every(function (v) { return Number.isInteger(v) && v >= 0; }) &&
-                    [0, 1].includes(values[0] - values[1] - values[2])) {
-                    readings.set(tkey(r), {index:i, values:values});
-                }
-            });
+            function readCounters(columns) {
+                readings.clear();
+                data.forEach(function (r, i) {
+                    var values = columns.map(function (k) { return r[k]; });
+                    if (values.every(function (v) { return Number.isInteger(v) && v >= 0; }) &&
+                        [0, 1].includes(values[0] - values[1] - values[2])) {
+                        var time = tkey(r);
+                        if (values[0] || !readings.has(time)) readings.set(time, {index:i, values:values});
+                    }
+                });
+                return Array.from(readings.values()).some(function (r) { return r.values[0] > 0; });
+            }
+            var source = 'Log 5';
+            var available = readCounters(['W0096','W0098','W009A']);
+            if (!available && PROG === '49') {
+                source = 'Log 4';
+                available = readCounters(['W006C','W006E','W0070']);
+            }
+            if (!available) {
+                o.cnt = {total:o.total, good:null, ng:null};
+                o.list = [];
+                return o;
+            }
             if (readings.size) {
                 var good = 0, ng = 0, prev = null, confirmedNg = [];
                 var ai = new Map(o.list.map(function (entry) { return [tkey(data[entry.i]), entry]; }));
@@ -2367,7 +2381,7 @@
                     if (fail) confirmedNg.push(ai.get(time) || {i:details.get(time) ?? entry.index, set:0,
                         sides:[{side:'KAMERA', tool:'Not Good', score:null}], race:[]});
                 });
-                o.cnt = {total:o.total, good:good, ng:ng, observed:true};
+                o.cnt = {total:o.total, good:good, ng:ng, observed:true, source:source};
                 o.ng = ng;
                 o.list = confirmedNg;
             }
@@ -2413,8 +2427,15 @@
         };
         if (!c) { cards[4].querySelector('.s').innerHTML += '<br><b>dari flag AI</b> (kolom Total/Good/NG tidak ada)'; return; }
         set(0, NUM(c.total));
-        set(1, NUM(c.good), c.observed ? 'Good teramati dari counter Log 5' : 'Good (angka akhir counter)');
-        set(3, NUM(c.ng), (c.observed ? 'NG teramati dari counter Log 5' : 'Not Good (angka akhir counter)') + '<br>AI Fail: ' + NUM(SUM.s.aiNg) + (c.ng ? ' · <u>klik detail ▸</u>' : '') +
+        if (c.good === null || c.ng === null) {
+            set(1, '–', 'Counter Good belum tersedia');
+            set(3, '–', 'Counter NG belum tersedia');
+            set(4, '–', 'Counter hasil belum tersedia');
+            set(5, '–', 'Counter hasil belum tersedia');
+            return;
+        }
+        set(1, NUM(c.good), c.observed ? 'Good teramati dari counter ' + c.source : 'Good (angka akhir counter)');
+        set(3, NUM(c.ng), (c.observed ? 'NG teramati dari counter ' + c.source : 'Not Good (angka akhir counter)') + '<br>AI Fail: ' + NUM(SUM.s.aiNg) + (c.ng ? ' · <u>klik detail ▸</u>' : '') +
             (SUM.s.list.length < c.ng ? '<br><small>' + NUM(SUM.s.list.length) + ' punya jam, sisanya tercatat sebelum log mulai</small>' : ''));
         set(4, pct(c.ng, c.total), NUM(c.ng) + ' NG / ' + NUM(c.total) + ' part');
         set(5, pct(c.good, c.total), 'Good / Total' + (c.observed && c.total > c.good + c.ng
@@ -2426,6 +2447,7 @@
     ratioLine = function (label, rows) {
         var c = summarize(rows).cnt;
         if (!c) return ratioLineBase(label, rows) + ' <small>(flag AI)</small>';
+        if (c.good === null || c.ng === null) return '<b>' + esc(label) + '</b> · ' + NUM(c.total) + ' part · Counter hasil belum tersedia';
         return '<b>' + esc(label) + '</b> · ' + NUM(c.total) + ' part · Good ' + NUM(c.good) + ' · NG ' + NUM(c.ng) +
             ' · <b style="color:' + NGC + '">NG Ratio ' + pct(c.ng, c.total) + '</b>';
     };
@@ -2467,7 +2489,7 @@
         }).catch(function (err) { STORE[i] = {err:err.message}; });
     })); }).then(function () {
         upReady = true; upRender();
-        curProg = pickProg(); calcDates();
+        calcDates();
         var keys = Object.keys(ALL_DATES).sort().reverse();
         if (!keys.length) {
             info.textContent = '';
@@ -2477,9 +2499,7 @@
         }
         var cfg = {}; try { cfg = JSON.parse(document.getElementById('monitoring-config').textContent); } catch (e) {}
         if (cfg.scope && SCOPE_TXT[cfg.scope]) curScope = cfg.scope;
-        curDate = ALL_DATES[cfg.date] ? cfg.date : keys[0];
-        for (var i = 0; i < DATASETS.length; i++) { if (datesOf(i)[curDate] && progOf(i) === curProg) { curDS = i; break; } }
-        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
+        onDate(ALL_DATES[cfg.date] ? cfg.date : keys[0]);
     });
 })();
 </script>
