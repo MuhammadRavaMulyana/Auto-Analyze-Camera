@@ -4,6 +4,15 @@
 @section('content')
 <div class="filterbar" id="filterbar">
     <div class="field">
+        <label for="f-line">Line</label>
+        <select class="select sm" id="f-line">
+            @foreach (range(1, 4) as $line)
+                <option value="{{ $line }}">Line {{ $line }}</option>
+            @endforeach
+            <option value="" selected>Belum ditentukan</option>
+        </select>
+    </div>
+    <div class="field">
         <label for="f-date">Tanggal produksi</label>
         <div style="display:flex;gap:6px">
             <button class="btn sm" type="button" id="f-prev" title="Tanggal sebelumnya"><x-icon name="chevron-left" :size="14"/></button>
@@ -46,7 +55,7 @@
     </div>
 </div>
 
-<section class="panel">
+<section class="panel" id="monitoring-summary">
     <x-section num="01" title="Ringkasan Periode">
         <x-slot:actions><span id="scope-status"></span><span class="note" id="scope-range"></span></x-slot:actions>
     </x-section>

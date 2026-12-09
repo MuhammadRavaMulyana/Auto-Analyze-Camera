@@ -13,7 +13,7 @@
                     <button type="button" class="akt-up-b" id="aktUpFileBtn">Pilih file</button>
                 </div>
                 <div class="akt-up-chips"><span>.csv</span><span>.txt</span></div>
-                <div class="akt-up-n">Setiap CSV atau TXT di dalam folder maupun yang dipilih langsung otomatis dikonversi dan disimpan di server. Register AI dan counter yang dikodekan sebagai float dibaca sebagai bilangan bulat <b>32-bit</b>. Nilai ukur desimal dipertahankan. Data tampil di Grafik per Tool sesuai PROG dan tanggal produksi.</div>
+                <div class="akt-up-n">Pilih Line untuk unggahan. Register AI dan counter dikonversi ke <b>32-bit</b> saat disimpan. Nilai ukur desimal dipertahankan. Grafik mengikuti Line, PROG, dan tanggal produksi.</div>
             </div>
             <div class="akt-up-side">
                 <div class="akt-up-sico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg></div>
@@ -23,6 +23,25 @@
         </div>
         <input type="file" id="aktUpFiles" accept=".csv,.txt" multiple hidden>
         <input type="file" id="aktUpDir" webkitdirectory multiple hidden>
+        <dialog id="aktUploadLineDialog" class="card" aria-labelledby="aktUploadLineTitle">
+            <form method="dialog">
+                <h3 id="aktUploadLineTitle">Pilih Line untuk upload</h3>
+                <div class="field">
+                    <label for="aktUploadLine">Line produksi</label>
+                    <select id="aktUploadLine" class="select" required autofocus>
+                        <option value="">Pilih Line</option>
+                        <option value="1">Line 1</option>
+                        <option value="2">Line 2</option>
+                        <option value="3">Line 3</option>
+                        <option value="4">Line 4</option>
+                    </select>
+                </div>
+                <div class="akt-up-btns" style="margin-top:16px">
+                    <button type="submit" value="cancel" formnovalidate class="akt-up-b">Batal</button>
+                    <button type="submit" value="upload" class="akt-up-b is-blue" id="aktUploadLineContinue">Mulai upload</button>
+                </div>
+            </form>
+        </dialog>
     </div>
 
     <div class="akt-head">
@@ -167,6 +186,8 @@
 .akt-up-h{font-size:21px;font-weight:800;margin-bottom:6px}
 .akt-up-s{font-size:13px;margin-bottom:14px}
 .akt-up-btns{display:flex;justify-content:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+#aktUploadLineDialog{width:min(360px,calc(100% - 32px));color:inherit;background:var(--akt-card);border:1px solid var(--akt-line)}
+#aktUploadLineDialog::backdrop{background:#0009}
 .akt-up-b{border:1px solid #2c3845;background:#131b24;color:#e6edf3;border-radius:10px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
 .akt-up-b.is-blue{background:#2457d6;border-color:#2457d6}
 .akt-up-chips{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
@@ -1269,12 +1290,15 @@
     // ===== Terhubung ke filter di atas: Tanggal produksi, Periode (Shift), Export CSV =====
     // Tanggal produksi = 07.30 sampai 07.30 hari berikutnya. Shift 1 07.30-20.00, Shift 2 20.00-07.30.
     var STORE = [], ALL_DATES = {}, curDS = 0, curDate = '', curScope = 'day', curProg = '38';
+    var fLine = document.getElementById('f-line'), curLine = '';
+    var summaryPanel = document.getElementById('monitoring-summary');
+    function inLine(i) { return (DATASETS[i]?.line || '') === curLine; }
     function progOf(i) { return DATASETS[i].prog || '38'; }
     // Daftar tanggal mencakup semua program. Data grafik tetap mengikuti program aktif.
     function calcDates() {
         ALL_DATES = {};
         STORE.forEach(function (st, i) {
-            if (!st.rows) return;
+            if (!st.rows || !inLine(i)) return;
             Object.keys(st.dates).forEach(function (d) {
                 (ALL_DATES[d] ||= new Set()).add(progOf(i));
             });
@@ -1373,10 +1397,15 @@
         var t = new Date(d + 'T00:00:00');
         return t.toLocaleDateString('id-ID', {weekday:'short', day:'2-digit', month:'short', year:'numeric'});
     }
-    function datesOf(i) { return (STORE[i] && STORE[i].rows) ? STORE[i].dates : {}; }
+    function datesOf(i) { return (STORE[i] && STORE[i].rows && inLine(i)) ? STORE[i].dates : {}; }
     function fillDateSelect() {
         if (!fDate) return;
         var keys = Object.keys(ALL_DATES).sort().reverse();
+        fDate.disabled = !keys.length;
+        if (!keys.length) {
+            fDate.replaceChildren(new Option('Belum ada tanggal produksi', ''));
+            return;
+        }
         fDate.innerHTML = keys.map(function (d) {
             return '<option value="' + d + '">' + dayLabel(d) + ' · ' + NUM(ALL_DATES[d].size) + ' PROG</option>';
         }).join('');
@@ -1423,6 +1452,26 @@
         updateSummary(rows, ds);   // dihitung sebelum grafik digambar ulang supaya penanda NG ikut tampil
         applyFilter();
     }
+    function selectLine(line) {
+        curLine = line;
+        if (fLine) fLine.value = line;
+        curDS = -1;
+        calcDates();
+        var latest = Object.keys(ALL_DATES).sort().pop();
+        if (latest) {
+            onDate(ALL_DATES[curDate] ? curDate : latest);
+            return;
+        }
+        curDate = '';
+        SUM = null;
+        rendered = []; curData = [];
+        closePanel(); closeNg(); tip.hidden = true;
+        recapBox.hidden = true; rankBox.hidden = true;
+        info.hidden = true;
+        if (summaryPanel) summaryPanel.hidden = true;
+        list.innerHTML = '<div class="akt-empty">Belum ada data CSV untuk Line yang dipilih.</div>';
+        buildProgChips(); fillDateSelect(); fillDatasetSelect();
+    }
     // Cek per tanggal: kolom W yang dipakai grafik tapi kosong di CSV, dan kolom W di CSV yang belum dipakai grafik mana pun.
     function diagRegs(rows) {
         var used = {}, has = {};
@@ -1435,6 +1484,8 @@
     }
     function onDate(v) {
         if (!ALL_DATES[v]) return;
+        if (summaryPanel) summaryPanel.hidden = false;
+        recapBox.hidden = false; rankBox.hidden = false;
         curDate = v;
         if (!ALL_DATES[v].has(curProg)) curProg = programsOn(v)[0];
         if (!datesOf(curDS)[v] || progOf(curDS) !== curProg) {
@@ -1530,7 +1581,7 @@
         });
     }
     document.querySelectorAll('#f-scope button').forEach(function (b) {
-        b.addEventListener('click', function () { if (SCOPE_TXT[b.dataset.scope]) { curScope = b.dataset.scope; if (STORE.length) render(); } });
+        b.addEventListener('click', function () { if (SCOPE_TXT[b.dataset.scope]) { curScope = b.dataset.scope; if (curDS >= 0) render(); } });
     });
 
     // ===== TAMBAHAN v16: titik NG, 2 model analisa, NG Ratio hari/minggu/bulan, urutan upper/lower =====
@@ -1769,7 +1820,7 @@
     function allRows(prog, layout) {   // gabungan semua file untuk PROG yang dipilih, baris kembar dibuang
         var seen = {}, out = [], want = curScope === 'shift1' ? 1 : curScope === 'shift2' ? 2 : 0;
         STORE.forEach(function (s, i) {
-            if (!s || !s.rows || s.layout !== (layout || 'duo') || progOf(i) !== (prog || curProg)) return;
+            if (!s || !s.rows || !inLine(i) || s.layout !== (layout || 'duo') || progOf(i) !== (prog || curProg)) return;
             var mine = {};                       // baris kembar hanya dibuang antar file, bukan di dalam satu file
             s.rows.forEach(function (r) {
                 if (!r._d || (want && r._s !== want)) return;
@@ -1881,7 +1932,8 @@
             (Array.isArray(rows) ? rows : []).forEach(function (m) {
                 var p = String(m.prog);
                 if (!m.csv || DATASETS.some(function (d) { return d.csv === m.csv && d.prog === p; })) return;
-                DATASETS.push({label:m.label || m.csv, csv:m.csv, prog:p, saved:true});
+                var line = String(m.line ?? '');
+                DATASETS.push({label:m.label || m.csv, csv:m.csv, prog:p, line:/^[1-4]$/.test(line) ? line : '', saved:true});
             });
         }).catch(function () {});
     }
@@ -1903,9 +1955,9 @@
         });
     }
     function upShow(r) {   // tampilkan data file yang baru selesai di grafik
-        curProg = r.p; calcDates();
-        curDate = Object.keys(r.dates).sort().reverse()[0]; curDS = r.idx;
-        buildProgChips(); fillDateSelect(); fillDatasetSelect(); render();
+        curProg = r.p;
+        curDate = Object.keys(r.dates).sort().reverse()[0];
+        selectLine(DATASETS[r.idx].line);
     }
     var BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     function shortDate(iso) { var q = iso.split('-'); return (+q[2]) + ' ' + BLN[+q[1] - 1] + ' ' + q[0]; }
@@ -1959,6 +2011,7 @@
         fd.append('file', new Blob([text], {type:'text/csv;charset=utf-8'}), out);
         fd.append('meta', JSON.stringify(plan.map(function (pl) { return {prog:pl.p, label:pl.label}; })));
         fd.append('versioned', '1');
+        fd.append('line', it.line);
         var saved = await serverCall('POST', fd);
         out = saved.csv;
         // Isi file yang identik memakai nama yang sama, file baru tetap tersimpan.
@@ -1968,7 +2021,7 @@
         var last = null;
         plan.forEach(function (pl) {
             pl.rows.forEach(function (r) { r._source = out; });
-            var idx = DATASETS.push({label:pl.label, csv:out, prog:pl.p, _src:out, saved:true}) - 1;
+            var idx = DATASETS.push({label:pl.label, csv:out, prog:pl.p, line:it.line, _src:out, saved:true}) - 1;
             STORE[idx] = {rows:pl.rows, dates:pl.dts, layout:detectLayout(pl.rows)};
             last = {idx:idx, p:pl.p, dates:pl.dts};
         });
@@ -1994,7 +2047,7 @@
     }
     function upRender() {
         var saved = {}, order = [];
-        DATASETS.forEach(function (d) { if (!d.saved) return; if (!saved[d.csv]) { saved[d.csv] = []; order.push(d.csv); } saved[d.csv].push(d.label); });
+        DATASETS.forEach(function (d, i) { if (!d.saved || !inLine(i)) return; if (!saved[d.csv]) { saved[d.csv] = []; order.push(d.csv); } saved[d.csv].push(d.label); });
         if (!UQ.length && !upSkipped && !order.length) { upSum.innerHTML = '<div class="akt-up-ph">Setelah file dipilih, di sini tampil status tiap file: menunggu, mengubah ke 32 bit, menyimpan, selesai, atau gagal. File yang sudah tersimpan juga terdaftar di sini.</div>'; return; }
         var n = {menunggu:0, mengubah:0, menyimpan:0, selesai:0, gagal:0};
         UQ.forEach(function (x) { n[x.status]++; });
@@ -2003,7 +2056,7 @@
             h += '<div class="akt-up-stat"><b>' + UQ.length + '</b> file · ' + n.selesai + ' selesai · ' + (n.mengubah + n.menyimpan) + ' diproses · ' + n.menunggu + ' menunggu · ' + n.gagal + ' gagal' +
                 (upSkipped ? ' · ' + upSkipped + ' dilewati (bukan .csv/.txt)' : '') + '</div><div class="akt-up-list">';
             UQ.forEach(function (x) {
-                h += '<div class="akt-up-it"><span class="akt-up-bd s-' + x.status + '">' + lab[x.status] + '</span><b>' + esc(x.name) + '</b>' +
+                h += '<div class="akt-up-it"><span class="akt-up-bd s-' + x.status + '">' + lab[x.status] + '</span><b>' + esc(x.name) + '</b><small>Line ' + esc(x.line) + '</small>' +
                     (x.pre ? '<small>' + esc(x.pre) + '</small>' : '') +
                     (x.warn && x.warn.length ? x.warn.map(function (w) { return '<small style="color:#fbbf24">⚠ ' + esc(w) + '</small>'; }).join('') : '') +
                     (x.status === 'selesai' ? '<small>' + esc(x.info) + '</small><small>' + esc(x.info2) + '</small>' : '') +
@@ -2027,7 +2080,7 @@
         curDS = DATASETS.indexOf(cur);
         calcDates();
         var keys = Object.keys(ALL_DATES).sort().reverse();
-        if (!keys.length) { curDate = ''; buildProgChips(); rendered = []; list.innerHTML = '<div class="akt-empty">Belum ada data. Unggah file CSV atau daftarkan di DATASETS.</div>'; fillDateSelect(); fillDatasetSelect(); return; }
+        if (!keys.length) { selectLine(curLine); return; }
         onDate(ALL_DATES[curDate] ? curDate : keys[0]);
     }
     async function upDeleteSaved(csv) {
@@ -2037,13 +2090,48 @@
         for (var i = DATASETS.length - 1; i >= 0; i--) { if (DATASETS[i].saved && DATASETS[i].csv === csv) { DATASETS.splice(i, 1); STORE.splice(i, 1); } }
         upRender(); afterRemove(cur);
     }
-    function upAdd(files, fromFolder = false) {
-        [].slice.call(files).forEach(function (f) {
-            if (!/\.(csv|txt)$/i.test(f.name)) { upSkipped++; return; }
-            UQ.push({id:++upId, file:f, name:f.webkitRelativePath || f.name, fromFolder:fromFolder || Boolean(f.webkitRelativePath), status:'menunggu'});
+    var uploadDialog = document.getElementById('aktUploadLineDialog');
+    var uploadLine = document.getElementById('aktUploadLine'), pendingUpload = null, uploadBatch = 0;
+    var uploadContinue = document.getElementById('aktUploadLineContinue');
+    function askUploadLine(pending, label) {
+        if (uploadDialog.open) return;
+        pendingUpload = pending;
+        uploadContinue.textContent = label;
+        uploadLine.value = '';
+        uploadDialog.returnValue = '';
+        uploadDialog.showModal();
+    }
+    function queueUpload(files, fromFolder, line) {
+        var batch = ++uploadBatch;
+        files.forEach(function (f) {
+            UQ.push({id:++upId, file:f, name:f.webkitRelativePath || f.name, line:line, batch:batch,
+                fromFolder:fromFolder || Boolean(f.webkitRelativePath), status:'menunggu'});
         });
         upRender(); upRun();
     }
+    function upAdd(files, fromFolder = false, line = '') {
+        if (uploadDialog.open) return;
+        var accepted = Array.from(files).filter(function (f) { return /\.(csv|txt)$/i.test(f.name); });
+        upSkipped += files.length - accepted.length;
+        if (!accepted.length) { upRender(); return; }
+        if (line) queueUpload(accepted, fromFolder, line);
+        else askUploadLine({files:accepted, fromFolder:fromFolder}, 'Mulai upload');
+    }
+    uploadDialog.querySelector('form').addEventListener('submit', function (event) {
+        if (event.submitter?.value !== 'upload' || !pendingUpload?.input) return;
+        event.preventDefault();
+        var input = pendingUpload.input;
+        input.dataset.line = uploadLine.value;
+        pendingUpload = null;
+        uploadDialog.close();
+        input.click();
+    });
+    uploadDialog.addEventListener('close', function () {
+        var pending = pendingUpload;
+        pendingUpload = null;
+        if (!pending || uploadDialog.returnValue !== 'upload' || !/^[1-4]$/.test(uploadLine.value)) return;
+        queueUpload(pending.files, pending.fromFolder, uploadLine.value);
+    });
     function upEntryFiles(entry, out) {   // telusuri folder yang di-drop
         return new Promise(function (res) {
             if (entry.isFile) { entry.file(function (f) { out.push(f); res(); }, res); return; }
@@ -2056,9 +2144,15 @@
             })();
         });
     }
-    document.getElementById('aktUpFileBtn').addEventListener('click', function () { upFiles.click(); });
-    document.getElementById('aktUpDirBtn').addEventListener('click', function () { upDir.click(); });
-    [upFiles, upDir].forEach(function (inp) { inp.addEventListener('change', function () { upAdd(inp.files, inp === upDir); inp.value = ''; }); });
+    document.getElementById('aktUpFileBtn').addEventListener('click', function () { askUploadLine({input:upFiles}, 'Lanjut pilih file'); });
+    document.getElementById('aktUpDirBtn').addEventListener('click', function () { askUploadLine({input:upDir}, 'Lanjut pilih folder'); });
+    [upFiles, upDir].forEach(function (inp) {
+        inp.addEventListener('change', function () {
+            upAdd(inp.files, inp === upDir, inp.dataset.line);
+            inp.value = '';
+            delete inp.dataset.line;
+        });
+    });
     ['dragenter', 'dragover'].forEach(function (ev) { upDrop.addEventListener(ev, function (e) { e.preventDefault(); upDrop.classList.add('is-over'); }); });
     ['dragleave', 'drop'].forEach(function (ev) { upDrop.addEventListener(ev, function (e) { e.preventDefault(); upDrop.classList.remove('is-over'); }); });
     upDrop.addEventListener('drop', function (e) {
@@ -2161,6 +2255,8 @@
     }
     async function upPair() {
         var wait = UQ.filter(function (x) { return x.status === 'menunggu' && !x.paired && !x.fromFolder; });
+        if (!wait.length) return;
+        wait = wait.filter(function (x, i, items) { return x.batch === items[0].batch; });
         wait.forEach(function (x) { x.paired = true; });
         if (wait.length < 2) return;
         var fams = {};
@@ -2190,7 +2286,7 @@
             var at = UQ.indexOf(f.items[0]);
             var nf = new File([famText(f)], 'gabungan_' + f.items.length + 'file.csv', {type:'text/csv'});
             var merged = {id:++upId, file:nf, name:'Gabungan ' + f.items.length + ' file: ' + f.items.map(function (x) { return x.name; }).join(' + '),
-                          status:'menunggu', paired:true, pre:'Digabung otomatis · ' + f.notes.join(' | '), warn:f.warns.slice(0, 6).concat(f.warns.length > 6 ? ['+' + (f.warns.length - 6) + ' peringatan lain'] : [])};
+                          line:f.items[0].line, batch:f.items[0].batch, status:'menunggu', paired:true, pre:'Digabung otomatis · ' + f.notes.join(' | '), warn:f.warns.slice(0, 6).concat(f.warns.length > 6 ? ['+' + (f.warns.length - 6) + ' peringatan lain'] : [])};
             UQ = UQ.filter(function (x) { return f.items.indexOf(x) < 0; });
             UQ.splice(Math.min(at < 0 ? 0 : at, UQ.length), 0, merged);
         });
@@ -2295,7 +2391,7 @@
         }, 0);
     }
     function segFull() {
-        var key = curProg + '|' + DATASETS.map(function (d, i) { return d.csv + ':' + (STORE[i] && STORE[i].rows ? STORE[i].rows.length : 0); }).join(',');
+        var key = curLine + '|' + curProg + '|' + DATASETS.map(function (d, i) { return d.csv + ':' + (STORE[i] && STORE[i].rows ? STORE[i].rows.length : 0); }).join(',');
         if (SEGC.key === key) return SEGC.rows;
         var sv = curScope, rows; curScope = 'day';
         try { rows = allRows(); } finally { curScope = sv; }
@@ -2339,7 +2435,13 @@
     summarize = function (data) {
         var o = summarizeBase(data);
         o.cnt = null; o.aiNg = o.ng;
-        if (data.some(hasLog5) || PROG === '49') {
+        var splitLogs = data.some(hasLog5);
+        var log4Counters = {
+            '38': splitLogs ? ['W0086','W0088','W008A'] : null,
+            '49': ['W006C','W006E','W0070'],
+            '50': ['W005C','W005E','W0060']
+        }[PROG];
+        if (splitLogs || log4Counters) {
             o.total = sharedPartCount(data);
             var readings = new Map();
             function readCounters(columns) {
@@ -2356,9 +2458,9 @@
             }
             var source = 'Log 5';
             var available = readCounters(['W0096','W0098','W009A']);
-            if (!available && PROG === '49') {
+            if (!available && log4Counters) {
                 source = 'Log 4';
-                available = readCounters(['W006C','W006E','W0070']);
+                available = readCounters(log4Counters);
             }
             if (!available) {
                 o.cnt = {total:o.total, good:null, ng:null};
@@ -2461,7 +2563,8 @@
     applySummary = function () {
         if (!SUM) return;
         var keep = SUM.s, range = SUM.range, src = SUM.src, label = SUM.label;
-        SUM.s = summarize(dayRows(curDate)); SUM.range = 'periode terpilih'; SUM.src = 'data kamera'; SUM.label = dayLabel(curDate);
+        SUM.s = summarize(dayRows(curDate)); SUM.range = 'periode terpilih'; SUM.src = 'data kamera';
+        SUM.label = (curLine ? 'Line ' + curLine : 'Line belum ditentukan') + ' · ' + dayLabel(curDate);
         try { applyFileSummary(); } finally { SUM.s = keep; SUM.range = range; SUM.src = src; SUM.label = label; }
     };
     var fillDateBase = fillDateSelect;
@@ -2480,6 +2583,7 @@
     };
 
     // muat semua CSV sekali, lalu tentukan tanggal & data yang tampil
+    if (fLine) fLine.addEventListener('change', function () { if (upReady) selectLine(fLine.value); upRender(); });
     info.hidden = false; info.textContent = 'Memuat semua data CSV…';
     fetchManifest().then(function () { return Promise.all(DATASETS.map(function (ds, i) {
         return load(ds).then(function (rows) {
@@ -2488,18 +2592,16 @@
             STORE[i] = {rows:rows, dates:dts, layout:detectLayout(rows)};
         }).catch(function (err) { STORE[i] = {err:err.message}; });
     })); }).then(function () {
-        upReady = true; upRender();
-        calcDates();
-        var keys = Object.keys(ALL_DATES).sort().reverse();
-        if (!keys.length) {
-            info.textContent = '';
-            list.innerHTML = '<div class="akt-empty">Belum ada data CSV yang bisa dimuat. Taruh file di <code>public/data/</code> dan daftarkan di DATASETS.<br>' +
-                STORE.map(function (st, i) { return st.err ? esc(DATASETS[i].csv + ': ' + st.err) : ''; }).filter(Boolean).join('<br>') + '</div>';
-            return;
-        }
         var cfg = {}; try { cfg = JSON.parse(document.getElementById('monitoring-config').textContent); } catch (e) {}
         if (cfg.scope && SCOPE_TXT[cfg.scope]) curScope = cfg.scope;
-        onDate(ALL_DATES[cfg.date] ? cfg.date : keys[0]);
+        curDate = cfg.date || '';
+        var available = STORE.findIndex(function (st) { return st.rows?.length; });
+        var initialLine = fLine ? fLine.value : '';
+        if (!initialLine && !STORE.some(function (st, i) { return st.rows?.length && inLine(i); }) && available >= 0) {
+            initialLine = DATASETS[available].line;
+        }
+        selectLine(initialLine);
+        upReady = true; upRender();
     });
 })();
 </script>

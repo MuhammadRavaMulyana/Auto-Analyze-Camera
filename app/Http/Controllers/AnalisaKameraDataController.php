@@ -102,6 +102,7 @@ class AnalisaKameraDataController extends Controller
         $request->validate([
             'file' => 'required|file|max:51200',   // 50 MB
             'meta' => 'required|string',
+            'line' => 'required|in:1,2,3,4',
             'versioned' => 'sometimes|boolean',
         ]);
 
@@ -114,6 +115,8 @@ class AnalisaKameraDataController extends Controller
         if (!preg_match('/^[A-Za-z0-9._-]+\.csv$/', $name)) {
             return response()->json(['message' => 'nama file tidak valid: ' . $name], 422);
         }
+        $line = (int) $request->input('line');
+        $name = "Line{$line}_".$name;
 
         $input = fopen($request->file('file')->getPathname(), 'rb');
         $output = tmpfile();
@@ -141,6 +144,7 @@ class AnalisaKameraDataController extends Controller
                 'csv'   => $name,
                 'prog'  => (string) ($m['prog'] ?? ''),
                 'label' => (string) ($m['label'] ?? $name),
+                'line'  => $line,
             ];
         }
         $this->write($rows);
