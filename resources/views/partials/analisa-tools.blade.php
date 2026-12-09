@@ -748,7 +748,7 @@
 
     // ===== Zoom grafik + foto tool =====
     var IMG_BASE = (root.getAttribute('data-img') || '').replace(/\/$/, '') + '/';
-    // Foto yang tersedia (public/tool-img/<nama>.jpg). Tool tanpa foto otomatis tidak diberi kolom foto.
+    // Foto PROG 38 memakai JPG. Foto asli PROG 44 tersimpan sebagai PNG.
     var PHOTOS = ['edge-position','front-edge-1','rear-edge-1','front-edge-2','rear-edge-2','front-edge-3','rear-edge-3','jig-edge',
         'x-axis-front-in','x-axis-front-out','x-axis-rear-in','x-axis-rear-out','y-axis-width','rear-1','front-1','front-2','front-3','front-4',
         'swash-to-jig','part-1','part-2','front-fail-out-1','front-fail-out-2','front-fail-out-3','front-fail-in-1','front-fail-in-2',
@@ -827,12 +827,13 @@
     function addPhoto(card, name) {
         var body = card.querySelector('.akt-body'), slug = photoSlug(name);
         if (!slug || !IMG_BASE.length) { body.classList.add('no-photo'); return; }
-        var src = IMG_BASE + (PROG === '38' ? '' : PROG + '/') + slug + '.jpg';   // PROG 38: tool-img/, PROG lain: tool-img/<PROG>/
+        var photoPath = (PROG === '38' ? '' : PROG + '/') + slug + (PROG === '44' ? '.png' : '.jpg');
+        var src = IMG_BASE + photoPath;
         var fig = document.createElement('div'); fig.className = 'akt-photo'; fig.title = 'Klik untuk memperbesar';
         var img = new Image(); img.alt = 'Foto tool ' + name; img.loading = 'lazy';
         img.onerror = function () {   // foto belum ada: tetap sediakan kotak dengan ukuran sama supaya tata letak tidak berubah
             img.remove(); fig.classList.add('is-empty'); fig.title = '';
-            cap.textContent = name + ' · foto belum ada (public/tool-img/' + slug + '.jpg)';
+            cap.textContent = name + ' · foto belum ada (public/tool-img/' + photoPath + ')';
         };
         img.src = src;
         var cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = name;
@@ -1531,9 +1532,34 @@
             var tools = toolsFor(program, layout, rows.some(hasLog5)).tools;
             var charts = tools.filter(function (t) { return !/^Count/.test(t.name); }).flatMap(function (t) {
                 return t.charts.filter(function (c) { return rows.some(function (r) { return r[c.code] != null && r[c.code] !== 0; }); })
-                    .map(function (c) { return {register:c.code, title:(t.log ? 'Log ' + t.log + ' ? ' : '') + t.name + ' ? ' + c.label}; });
+                    .map(function (c) { return {register:c.code, title:t.name, metric:c.label, pass:c.pass, fail:c.fail,
+                        group:c.pass && c.fail ? 'AI' : c.kind === 'pos' ? 'Posisi' : 'Ukuran'}; });
             });
-            var payload = {program:program, date:curDate, scope:curScope, registers:registers, charts:charts,
+            var previous = {prog:PROG, curProg:curProg, tools:TOOLS, ai:AI_SLOT, rear:REAR_AI, race:RACE_COLS};
+            var report, parts;
+            try {
+                PROG = curProg = program; TOOLS = tools; AI_SLOT = {};
+                applyRegs();
+                report = summarize(rows);
+                var ng = new Map(report.list.map(function (entry) { return [entry.i, entry]; }));
+                parts = rows.map(function (row, i) {
+                    var part = summarizeBase([row]), event = ng.get(i);
+                    var verdict = function (s) { return Object.keys(s).find(function (k) { return s[k]; }) || null; };
+                    return {set:[1, 2, 3, 4].find(function (k) { return part.sets[k]; }) || null,
+                        front:verdict(part.front), rear:verdict(part.rear),
+                        result:event ? 'NG' : report.cnt ? null : part.okstar ? 'OK*' : part.ok ? 'OK' : null,
+                        reason:event ? event.sides.map(function (s) {
+                            return s.tool + (s.score == null ? '' : ' (' + fmt(s.score) + ')');
+                        }).join(', ') : null};
+                });
+            } finally {
+                PROG = previous.prog; curProg = previous.curProg; TOOLS = previous.tools;
+                AI_SLOT = previous.ai; REAR_AI = previous.rear; RACE_COLS = previous.race;
+            }
+            var payload = {program:program, date:curDate, scope:curScope, line:curLine || null,
+                registers:registers, charts:charts, parts:parts,
+                totals:{total:report.total, good:report.cnt ? report.cnt.good : report.ok + report.okstar,
+                    ng:report.cnt ? report.cnt.ng : report.ng, okstar:report.okstar},
                 rows:rows.map(function (r) { return [r.t].concat(registers.map(function (k) { return r[k] ?? null; })); })};
             var res = await fetch(excelSelect.dataset.url, {method:'POST', headers:{
                 'X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content,
@@ -1545,7 +1571,7 @@
             }
             var a = document.createElement('a');
             a.href = URL.createObjectURL(await res.blob());
-            a.download = 'PROG' + program + '_' + payload.date + '_' + payload.scope + '.xlsx';
+            a.download = 'Laporan_Kamera_' + (payload.line ? 'L' + payload.line + '_' : '') + 'PROG' + program + '_' + payload.date + '_' + payload.scope + '.xlsx';
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
             status.textContent = 'Excel PROG ' + program + ' siap.';

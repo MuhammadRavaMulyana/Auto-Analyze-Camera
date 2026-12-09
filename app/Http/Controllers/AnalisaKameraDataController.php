@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\TraceExcel;
+use App\Services\CameraExcelReport;
 use Illuminate\Http\Request;
 
 /**
@@ -49,50 +50,46 @@ class AnalisaKameraDataController extends Controller
         return response()->json($this->read());
     }
 
-    public function excel(Request $request, TraceExcel $excel)
+    public function excel(Request $request, TraceExcel $excel, CameraExcelReport $report)
     {
         $data = $request->validate([
             'program' => 'required|in:38,44',
             'date' => 'required|date_format:Y-m-d',
             'scope' => 'required|in:shift1,shift2,day',
+            'line' => 'nullable|in:1,2,3,4',
             'registers' => 'required|array|max:100',
             'registers.*' => ['required', 'distinct', 'regex:/^W[0-9A-F]{4}$/'],
             'rows' => 'required|array|max:15000',
             'rows.*' => 'required|array|size:'.(count((array) $request->input('registers')) + 1),
-            'charts' => 'required|array|max:100',
+            'charts' => 'present|array|max:100',
             'charts.*.register' => 'required|string',
             'charts.*.title' => 'required|string|max:120',
+            'charts.*.metric' => 'required|string|max:80',
+            'charts.*.pass' => ['nullable', 'regex:/^W[0-9A-F]{4}$/'],
+            'charts.*.fail' => ['nullable', 'regex:/^W[0-9A-F]{4}$/'],
+            'charts.*.group' => 'required|in:Ukuran,Posisi,AI',
+            'parts' => 'required|array|size:'.count((array) $request->input('rows')),
+            'parts.*.set' => 'nullable|integer|between:1,4',
+            'parts.*.front' => 'nullable|in:OK,OK*,NG',
+            'parts.*.rear' => 'nullable|in:OK,OK*,NG',
+            'parts.*.result' => 'nullable|in:OK,OK*,NG',
+            'parts.*.reason' => 'nullable|string|max:600',
+            'totals.total' => 'required|integer|min:0',
+            'totals.good' => 'present|nullable|integer|min:0',
+            'totals.ng' => 'present|nullable|integer|min:0',
+            'totals.okstar' => 'required|integer|min:0',
         ]);
 
-        $cells = [[1, 1, 'Waktu kamera', 'head']];
-        $offsets = [];
-        foreach ($data['registers'] as $i => $register) {
-            $offsets[$register] = $i + 2;
-            $cells[] = [1, $i + 2, $register, 'head'];
-        }
-        foreach ($data['rows'] as $i => $row) {
+        foreach ($data['rows'] as $row) {
             abort_unless(is_string($row[0] ?? null) && preg_match('/^\d{4}[\/-]\d{1,2}[\/-]\d{1,2} \d{1,2}:\d{2}:\d{2}$/D', $row[0]), 422, 'Waktu kamera tidak valid.');
-            $cells[] = [$i + 2, 1, $row[0]];
             foreach ($data['registers'] as $j => $register) {
                 $value = $row[$j + 1] ?? null;
                 abort_unless($value === null || is_int($value) || is_float($value), 422, 'Nilai register harus berupa angka.');
-                if ($value !== null) {
-                    $cells[] = [$i + 2, $offsets[$register], $value];
-                }
             }
         }
-        $charts = [];
-        foreach ($data['charts'] as $chart) {
-            $column = $offsets[$chart['register']] ?? null;
-            if ($column) {
-                $charts[] = ['title' => $chart['title'], 'column' => $column];
-            }
-        }
-        $name = "PROG{$data['program']}_{$data['date']}_{$data['scope']}.xlsx";
-        $path = $excel->render([
-            ['title' => 'Grafik', 'charts' => $charts],
-            ['title' => 'Data', 'widths' => [24], 'freeze' => 'B2', 'cells' => $cells],
-        ], $name);
+        $line = isset($data['line']) ? "L{$data['line']}_" : '';
+        $name = "Laporan_Kamera_{$line}PROG{$data['program']}_{$data['date']}_{$data['scope']}.xlsx";
+        $path = $excel->render($report->sheets($data), $name);
 
         return response()->download($path, $name)->deleteFileAfterSend(true);
     }
