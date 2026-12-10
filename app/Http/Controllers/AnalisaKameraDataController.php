@@ -75,6 +75,7 @@ class AnalisaKameraDataController extends Controller
             'parts.*.result' => 'nullable|in:OK,OK*,NG',
             'parts.*.reason' => 'nullable|string|max:600',
             'totals.total' => 'required|integer|min:0',
+            'totals.log5Total' => 'nullable|integer|min:0',
             'totals.good' => 'present|nullable|integer|min:0',
             'totals.ng' => 'present|nullable|integer|min:0',
             'totals.okstar' => 'required|integer|min:0',

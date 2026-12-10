@@ -127,10 +127,6 @@ function setLoading(on) {
 /* ------------------------------------------------------------------ ringkasan */
 function renderOverview(ov) {
     overview = ov;
-    // model
-    const msel = $('#f-model');
-    const cur = state.model;
-    clear(msel).append(el('option', { value: '*' }, 'Semua model'), ...ov.models.map((m) => el('option', { value: m, selected: m === cur }, m)));
 
     const run = ov.run;
     const sum = run?.summary || {};
@@ -228,7 +224,6 @@ function initControls() {
     markScope();
     segBtns.forEach((b) => b.addEventListener('click', () => { state.scope = b.dataset.scope; markScope(); loadAll(); }));
 
-    $('#f-model').addEventListener('change', (e) => { state.model = e.target.value; loadAll(); });
 
 }
 

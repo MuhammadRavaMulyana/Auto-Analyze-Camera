@@ -197,8 +197,9 @@ class CameraExcelReport
         $sheet['widths'] = array_fill(0, 22, 9);
         $sheet['cells'][] = [5, 1, 'Hasil teramati pada periode terpilih', 'block_head'];
         $sheet['merges'][] = [5, 1, 5, 22];
-        $yield = $totals['good'] !== null && $totals['total'] > 0
-            ? number_format(100 * $totals['good'] / $totals['total'], 2, ',', '.').'%' : '–';
+        $counterTotal = $totals['log5Total'] ?? 0;
+        $yield = $totals['good'] !== null && $counterTotal > 0
+            ? number_format(100 * $totals['good'] / $counterTotal, 2, ',', '.').'%' : '–';
         foreach ([
             ['Part diperiksa', $totals['total']], ['Part OK (termasuk OK*)', $yield],
             ['NG', $totals['ng']], ['OK*', $totals['okstar']], ['Tanpa cek race (SET 2–4)', $withoutRace],

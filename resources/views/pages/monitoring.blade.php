@@ -34,10 +34,6 @@
             <button type="button" data-scope="day" @class(['active' => $scope === 'day']) aria-pressed="{{ $scope === 'day' ? 'true' : 'false' }}">Harian<small>2 shift</small></button>
         </div>
     </div>
-    <div class="field">
-        <label for="f-model">Model</label>
-        <select class="select sm" id="f-model"><option value="*">Semua model</option></select>
-    </div>
     <span class="spacer"></span>
     <div class="field">
         <label for="monitoring-excel">Excel + grafik (periode ini)</label>

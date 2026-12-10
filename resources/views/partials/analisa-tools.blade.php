@@ -7,7 +7,7 @@
             <div class="akt-up-drop" id="aktUpDrop">
                 <div class="akt-up-ico"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg></div>
                 <div class="akt-up-h">Tarik &amp; lepas folder atau file CSV di sini</div>
-                <div class="akt-up-s">Bisa folder, beberapa file sekaligus (Ctrl + A), atau satu file. File diproses <b>satu per satu</b>, bukan sekaligus.</div>
+                <div class="akt-up-s">Tambahkan beberapa folder ke satu unggahan, atau seret folder Log 4 dan Log 5 bersama-sama. File diproses <b>satu per satu</b>.</div>
                 <div class="akt-up-btns">
                     <button type="button" class="akt-up-b is-blue" id="aktUpDirBtn">Pilih folder</button>
                     <button type="button" class="akt-up-b" id="aktUpFileBtn">Pilih file</button>
@@ -36,7 +36,9 @@
                         <option value="4">Line 4</option>
                     </select>
                 </div>
+                <p id="aktUploadFolders" aria-live="polite" hidden></p>
                 <div class="akt-up-btns" style="margin-top:16px">
+                    <button type="button" class="akt-up-b" id="aktAddFolder" hidden>Tambah folder</button>
                     <button type="submit" value="cancel" formnovalidate class="akt-up-b">Batal</button>
                     <button type="submit" value="upload" class="akt-up-b is-blue" id="aktUploadLineContinue">Mulai upload</button>
                 </div>
@@ -655,7 +657,13 @@
         while (svg.firstChild) svg.removeChild(svg.firstChild);
         var ok = st.vals.filter(function (v) { return v !== null; });
         if (!ok.length) {
-            el('text', {x:W / 2, y:H / 2, 'text-anchor':'middle'}, svg).textContent = ch.code === 'W????' ? 'Alamat register belum diisi (lihat PENDING_REG)' : 'Tidak ada data untuk kode ' + ch.code;
+            var log5Rows = ch.code === 'W0094' ? data.filter(hasLog5) : [];
+            var zero = log5Rows.filter(function (row) { return row.W0094 === 0; }).length;
+            var message = ch.code === 'W????' ? 'Alamat register belum diisi (lihat PENDING_REG)' : 'Tidak ada data untuk kode ' + ch.code;
+            if (log5Rows.length) {
+                message = 'Log 5 terbaca: ' + NUM(log5Rows.length) + ' rekaman, ' + NUM(zero) + ' bernilai nol pada W0094.';
+            }
+            el('text', {x:W / 2, y:H / 2, 'text-anchor':'middle'}, svg).textContent = message;
             return;
         }
         var lo, hi;
@@ -904,25 +912,30 @@
         redraw(data);
     }
     function countCard(data) {
-        var total = data.length, pass = null, fail = null, none = 0;
+        var total = data.length, pass = null, fail = null;
+        var ratioTotal = null, failRatio = '', log5Rows = 0, zeroCounters = false;
         var events = [];
         if (LAYOUT === 'duo') {
             var S = summarize(data);
             events = S.list.filter(function (e) { return !ngChart(e.sides[0].tool) && e.sides[0].tool === 'Not Good'; });
-            if (S.cnt) { total = S.cnt.total; pass = S.cnt.good; fail = S.cnt.ng; none = 0; }
-            else { pass = S.ok + S.okstar; fail = S.ng; none = total - pass - fail; }
+            total = S.cnt.total; pass = S.cnt.good; fail = S.cnt.ng; ratioTotal = S.cnt.log5Total;
+            log5Rows = S.cnt.log5Rows; zeroCounters = S.cnt.zeroCounters;
+            failRatio = S.cnt.classified ? log5NgRatio(S.cnt) + ' dari part dengan hasil Log 5' : '';
         }
         var card = document.createElement('article');
         card.className = 'akt-tool'; card.dataset.n = '1';
         card.id = 'akt-counter-card';
         var log5 = TOOLS.some(function (tool) { return tool.log === 5; });
         var no = log5 ? '38' : numOf('Count'), last = log5 ? '40' : numOf('Count Fail');
+        var counterValue = function (value) { return value === null ? (zeroCounters ? '0' : '–') : NUM(value); };
+        var counterStatus = zeroCounters ? 'Nilai mentah G, H, I = 0. Counter hasil belum mencatat produksi.' :
+            log5Rows ? 'Counter baris terakhir · ' + NUM(log5Rows) + ' rekaman Log 5 terbaca' : 'Belum ada rekaman Log 5 pada periode ini.';
         card.innerHTML = '<div class="akt-tool-head"><span class="akt-no">' + (last !== no && last !== '–' ? no + '–' + last : no) + '</span>' +
-            '<h3 class="akt-name">Total Data · Pass · Fail</h3></div><div class="akt-cnt">' +
-            '<div class="akt-cnt-t"><div class="k">Total Data</div><div class="v">' + NUM(total) + '</div><div class="s">part masuk pada pilihan ini</div></div>' +
-            '<div class="akt-cnt-t"><div class="k">Total Count Pass</div><div class="v" style="color:#4ade80">' + (pass === null ? '–' : NUM(pass)) + '</div><div class="s">' + (pass === null || !total ? '' : pct(pass, total) + ' dari total') + '</div></div>' +
-            '<div class="akt-cnt-t"><div class="k">Total Count Fail</div><div class="v" style="color:#ff6b6b">' + (fail === null ? '–' : NUM(fail)) + '</div><div class="s">' + (fail === null || !total ? '' : pct(fail, total) + ' dari total') + '</div></div></div>' +
-            (none > 0 ? '<div class="akt-chart-stat" style="margin-top:8px">' + NUM(none) + ' part belum punya hasil AI (tidak masuk pass maupun fail)</div>' : '');
+            '<h3 class="akt-name">Total Data · Pass · Fail · Log 5</h3></div><div class="akt-cnt">' +
+            '<div class="akt-cnt-t"><div class="k">Total Data · G</div><div class="v">' + counterValue(ratioTotal) + '</div></div>' +
+            '<div class="akt-cnt-t"><div class="k">Total Count Pass · H</div><div class="v" style="color:#4ade80">' + counterValue(pass) + '</div><div class="s">' + (pass === null || !ratioTotal ? '' : pct(pass, ratioTotal) + ' dari total Log 5') + '</div></div>' +
+            '<div class="akt-cnt-t"><div class="k">Total Count Fail · I</div><div class="v" style="color:#ff6b6b">' + counterValue(fail) + '</div><div class="s">' + failRatio + '</div></div></div>' +
+            '<div class="akt-chart-stat" style="padding:0 14px 14px">' + counterStatus + ' · Rekaman gabungan Log 4 + Log 5: ' + NUM(total) + '</div>';
         if (events.length) {
             var actions = document.createElement('div');
             actions.className = 'toolbar';
@@ -974,7 +987,7 @@
     }
     function summarize(data) {
         var z = function () { return {OK:0, 'OK*':0, NG:0}; };
-        var o = {total:data.length, sets:{1:0, 2:0, 3:0, 4:0}, noSet:0, front:z(), rear:z(), ok:0, okstar:0, ng:0, ngFront:0, ngRear:0, list:[]};
+        var o = {total:data.length, sets:{1:0, 2:0, 3:0, 4:0}, noSet:0, front:z(), rear:z(), ok:0, okstar:0, ng:0, ngFront:0, ngRear:0, bothOk:0, list:[]};
         data.forEach(function (r, idx) {
             var set = 0;
             for (var k = 1; k <= 4; k++) { if (r[AI_SLOT[k]] > 0) { set = k; break; } }
@@ -989,6 +1002,7 @@
             else if (r[slot(REAR_AI, 4)] === 1) rr = raceVerdict(r);
             if (f) o.front[f]++;
             if (rr) o.rear[rr]++;
+            if (f === 'OK' && rr === 'OK') o.bothOk++;
             if (f === 'NG') o.ngFront++;
             if (rr === 'NG') o.ngRear++;
             if (f === 'NG' || rr === 'NG') {
@@ -1189,15 +1203,19 @@
         L.forEach(function (e) { e.sides.forEach(function (s) { if (!(s.tool in tools)) { tools[s.tool] = 0; order.push(s.tool); } tools[s.tool]++; }); });
         order.sort();
         var base = L.filter(function (e) { return ngMatch(e, ngFilter); });
-        var rt = function (n) { return S.total ? (n / S.total * 100).toFixed(2).replace('.', ',') + '%' : '–'; };
+        var rt = function (n) { return n === null ? '–' : pct(n, S.cnt.classified); };
         ngShown = base.filter(function (e) { return ngHour === null || jam(DATA[e.i].t).slice(0, 2) === ngHour; });
-        var h = '<div class="akt-p-head"><div><h3 class="akt-p-title" id="aktNgTitle">Part NG · ' + esc(SUM.label) + '</h3>' +
-            '<div class="akt-p-sub">' + NUM(S.ng) + ' part NG dari ' + NUM(S.total) + ' · ' + esc(SCOPE_TXT[curScope] || '') + ' · ' + esc(curDate) +
-            ' · NG Ratio ' + rt(S.ng) + ' · ' + NUM(S.ngFront) + ' FRONT AI fail, ' + NUM(S.ngRear) + ' REAR AI fail</div></div>' +
+        var aiOnly = S.ng === null;
+        var title = aiOnly ? 'Indikasi AI Fail' : 'Part NG';
+        var h = '<div class="akt-p-head"><div><h3 class="akt-p-title" id="aktNgTitle">' + title + ' · ' + esc(SUM.label) + '</h3>' +
+            '<div class="akt-p-sub">' + (aiOnly ? NUM(L.length) + ' indikasi · Counter NG Log 5 belum tersedia' :
+                NUM(S.ng) + ' part NG dari ' + NUM(S.total) + ' · NG Ratio ' + rt(S.ng)) +
+            ' · ' + esc(SCOPE_TXT[curScope] || '') + ' · ' + esc(curDate) +
+            ' · ' + NUM(S.ngFront) + ' FRONT AI fail, ' + NUM(S.ngRear) + ' REAR AI fail</div></div>' +
             '<button type="button" class="akt-p-close" data-act="close" aria-label="Tutup">✕</button></div>';
         h += '<div class="akt-p-label">NG per tool · klik untuk menyaring</div><div class="akt-p-chips">';
         var chip = function (v, txt) { return '<button type="button" class="akt-p-chip' + (ngFilter === v ? ' is-on' : '') + '" data-f="' + esc(v) + '">' + esc(txt) + '</button>'; };
-        h += chip('all', 'Semua · ' + NUM(S.ng) + ' · ratio ' + rt(S.ng));
+        h += chip('all', 'Semua · ' + NUM(aiOnly ? L.length : S.ng) + (aiOnly ? '' : ' · ratio ' + rt(S.ng)));
         if (S.ngFront) h += chip('FRONT', 'FRONT · ' + NUM(S.ngFront) + ' · ratio ' + rt(S.ngFront));
         if (S.ngRear) h += chip('REAR', 'REAR · ' + NUM(S.ngRear) + ' · ratio ' + rt(S.ngRear));
         order.forEach(function (t) { h += chip(t, (t === 'Not Good' ? 'Counter Not Good' : t.toUpperCase() + ' AI Fail') + ' · ' + NUM(tools[t]) + ' · ratio ' + rt(tools[t])); });
@@ -1230,7 +1248,7 @@
         }
         h += '<div class="akt-p-note">Jumlah NG mengikuti kolom Not Good di CSV (bila ada); baris "KAMERA · Not Good" berarti AI tidak menilai Fail di jam itu. Tanpa kolom itu, NG dihitung dari AI Fail. ' +
              '"Analisa" membuka panel datum untuk part NG tersebut, sedangkan "Lihat grafik" menggulir ke grafik AI tool itu dan menyorot titik merahnya. ' +
-             'NG Ratio = jumlah NG dibagi total part; garis merah putus-putus di grafik menandai jam part NG.</div>';
+             'NG Ratio = NG dibagi jumlah part yang sudah punya hasil di Log 5; garis merah putus-putus menandai jam part NG.</div>';
         ngBox.innerHTML = h; ngBox.hidden = false; ngBack.hidden = false;
         ngBox.querySelector('.akt-p-close').focus();
     }
@@ -1527,7 +1545,7 @@
             if (!rows.length) throw new Error('PROG ' + program + ' belum punya data pada periode ini.');
             rows.sort(function (a, b) { return tkey(a).localeCompare(tkey(b)); });
             var registers = Array.from(new Set(rows.flatMap(function (r) {
-                return Object.keys(r).filter(function (code) { return isW(code) && CNT.indexOf(code) < 0; });
+                return Object.keys(r).filter(function (code) { return isW(code); });
             }))).sort();
             var tools = toolsFor(program, layout, rows.some(hasLog5)).tools;
             var charts = tools.filter(function (t) { return !/^Count/.test(t.name); }).flatMap(function (t) {
@@ -1547,7 +1565,7 @@
                     var verdict = function (s) { return Object.keys(s).find(function (k) { return s[k]; }) || null; };
                     return {set:[1, 2, 3, 4].find(function (k) { return part.sets[k]; }) || null,
                         front:verdict(part.front), rear:verdict(part.rear),
-                        result:event ? 'NG' : report.cnt ? null : part.okstar ? 'OK*' : part.ok ? 'OK' : null,
+                        result:event && !event.aiOnly ? 'NG' : report.cnt ? null : part.okstar ? 'OK*' : part.ok ? 'OK' : null,
                         reason:event ? event.sides.map(function (s) {
                             return s.tool + (s.score == null ? '' : ' (' + fmt(s.score) + ')');
                         }).join(', ') : null};
@@ -1558,7 +1576,7 @@
             }
             var payload = {program:program, date:curDate, scope:curScope, line:curLine || null,
                 registers:registers, charts:charts, parts:parts,
-                totals:{total:report.total, good:report.cnt ? report.cnt.good : report.ok + report.okstar,
+                totals:{total:report.total, log5Total:report.cnt.log5Total, good:report.cnt.good,
                     ng:report.cnt ? report.cnt.ng : report.ng, okstar:report.okstar},
                 rows:rows.map(function (r) { return [r.t].concat(registers.map(function (k) { return r[k] ?? null; })); })};
             var res = await fetch(excelSelect.dataset.url, {method:'POST', headers:{
@@ -1716,7 +1734,7 @@
         var rows = all.filter(function (r) { return r === target || related[r.ch.tool] || assessment(r).bad; });
         var nBad = all.filter(function (r) { return assessment(r).bad; }).length;
         var official = all.some(function (r) { return limitOf(r.ch.code); });
-        var h = '<div class="akt-p-head"><div><h3 class="akt-p-title" id="aktPTitle">Part NG · jam ' + esc(jam(DATA[i].t)) + '</h3>' +
+        var h = '<div class="akt-p-head"><div><h3 class="akt-p-title" id="aktPTitle">' + (e.aiOnly ? 'Indikasi AI Fail' : 'Part NG') + ' · jam ' + esc(jam(DATA[i].t)) + '</h3>' +
             '<div class="akt-p-sub">SET ' + (e.set || '–') + ' · PROG ' + esc(PROG) + '</div></div>' +
             '<button type="button" class="akt-p-close" aria-label="Tutup">✕</button></div>' +
             '<div class="akt-p-label">Model 1 · AI Classification</div><div class="akt-p-main">' +
@@ -1780,7 +1798,7 @@
         else if (a === 'an') { hideJump(); openNgPart(jumpBox._e); }
     });
     function showNgLineTip(ev, e) {
-        tip.innerHTML = '<b>Part NG · ' + esc(jam(DATA[e.i].t)) + '</b><br>' +
+        tip.innerHTML = '<b>' + (e.aiOnly ? 'Indikasi AI Fail' : 'Part NG') + ' · ' + esc(jam(DATA[e.i].t)) + '</b><br>' +
             e.sides.map(function (s) { return esc(s.side + ' · ' + s.tool) + ' NG'; }).join('<br>') +
             '<br><u>' + (e.sides.some(function (s) { return ngChart(s.tool); })
                 ? 'Klik untuk lompat ke tool NG'
@@ -1795,6 +1813,7 @@
     var drawBase = draw;
     draw = function (svg, data, st, ch) {
         drawBase(svg, data, st, ch);
+        if (!st.vals.some(function (value) { return value != null; })) return;
         if (SUM && SUM.s && SUM.s.list && SUM.s.list.length) {       // area klik di garis merah putus-putus
             var cw = svg.clientWidth || 300, cn = st.vals.length;
             SUM.s.list.forEach(function (e) {
@@ -1804,11 +1823,12 @@
                 ln.addEventListener('mousemove', function (ev) { showNgLineTip(ev, e); });
                 ln.addEventListener('mouseleave', function () { tip.hidden = true; });
                 ln.addEventListener('click', function () { goToNg(e); });
+                var label = e.aiOnly ? 'AI Fail' : 'No Good';
                 var marker = el('g', {class:'akt-ng-marker', 'data-i':e.i, tabindex:0, role:'button',
-                    'aria-label':'No Good jam ' + jam(data[e.i].t)}, svg);
+                    'aria-label':label + ' jam ' + jam(data[e.i].t)}, svg);
                 var mx = Math.max(64, Math.min(cw - 27, xx));
                 el('rect', {x:mx - 23, y:4, width:46, height:15, rx:4, fill:'#a42432'}, marker);
-                el('text', {x:mx, y:14.5, 'text-anchor':'middle', style:'fill:#fff;font-size:8px;font-weight:900'}, marker).textContent = 'No Good';
+                el('text', {x:mx, y:14.5, 'text-anchor':'middle', style:'fill:#fff;font-size:8px;font-weight:900'}, marker).textContent = label;
                 marker.style.cursor = 'pointer';
                 var activate = function () {
                     if (ngTarget(e)?.ch === ch) openNgPart(e);
@@ -1991,7 +2011,14 @@
         var text = await it.file.text();
         var raw = parseCSV(text), ps = [], seen = {};
         if (!raw.length) throw new Error('file kosong atau tidak punya baris data');
-        if (!raw.length || !Object.keys(raw[0]).some(isW)) throw new Error('kolom W-register (W0016, dst) tidak ditemukan');
+        if (!Object.keys(raw[0]).some(isW)) {
+            var otherStation = /(?:^|[\\/])(?:\d+[. _-]*)?(?:weight[ _-]*[12]|empty[ _-]*weight|prv)(?=[\\/])/i;
+            if (it.fromFolder && otherStation.test(it.name)) {
+                it.msg = 'Log mesin non-kamera. Gunakan menu Upload & Logging Data Mesin.';
+                return 'dilewati';
+            }
+            throw new Error('kolom W-register (W0016, dst) tidak ditemukan');
+        }
         raw.forEach(function (r) {
             var v = pick(r, ['progno', 'prog', 'program', 'noprogram', 'programno']);
             if (v === undefined || v === null || v === '') return;
@@ -2060,26 +2087,40 @@
     }
     async function upRun() {
         if (upBusy) return; upBusy = true;
+        var completed = {selesai:0, dilewati:0, gagal:0};
         try {
             while (!upReady) await upTick(200);
             for (;;) {   // satu file selesai dulu, baru file berikutnya
                 await upPair();      // gabungkan file log berpasangan yang baru masuk
                 var it = UQ.filter(function (x) { return x.status === 'menunggu'; })[0]; if (!it) break;
                 it.status = 'mengubah'; upRender(); await upTick();
-                try { await upProcess(it); it.status = 'selesai'; } catch (e) { it.status = 'gagal'; it.msg = e.message || String(e); }
+                try { it.status = (await upProcess(it)) || 'selesai'; } catch (e) { it.status = 'gagal'; it.msg = e.message || String(e); }
+                completed[it.status] += it.fileCount || 1;
                 upRender(); await upTick();
             }
         } finally { upBusy = false; upRender(); }
+        var ok = completed.selesai, skipped = completed.dilewati, failed = completed.gagal;
+        var toasts = document.getElementById('toasts');
+        if (!toasts || !(ok || skipped || failed)) return;
+        var notice = document.createElement('div');
+        notice.className = 'toast ' + (failed ? (ok ? 'warn' : 'err') : ok ? 'ok' : 'warn');
+        notice.setAttribute('role', 'status');
+        var title = failed ? (ok ? 'Upload selesai dengan kendala' : 'Upload gagal') :
+            ok ? 'Upload berhasil' : 'Tidak ada log kamera yang diunggah';
+        notice.textContent = title + ' · ' + ok + ' berhasil · ' + skipped + ' dilewati · ' + failed + ' gagal';
+        toasts.appendChild(notice);
+        setTimeout(function () { notice.remove(); }, 9000);
     }
     function upRender() {
         var saved = {}, order = [];
         DATASETS.forEach(function (d, i) { if (!d.saved || !inLine(i)) return; if (!saved[d.csv]) { saved[d.csv] = []; order.push(d.csv); } saved[d.csv].push(d.label); });
         if (!UQ.length && !upSkipped && !order.length) { upSum.innerHTML = '<div class="akt-up-ph">Setelah file dipilih, di sini tampil status tiap file: menunggu, mengubah ke 32 bit, menyimpan, selesai, atau gagal. File yang sudah tersimpan juga terdaftar di sini.</div>'; return; }
-        var n = {menunggu:0, mengubah:0, menyimpan:0, selesai:0, gagal:0};
+        var n = {menunggu:0, mengubah:0, menyimpan:0, selesai:0, gagal:0, dilewati:0};
         UQ.forEach(function (x) { n[x.status]++; });
-        var lab = {menunggu:'Menunggu', mengubah:'Mengubah ke 32 bit…', menyimpan:'Menyimpan…', selesai:'Selesai', gagal:'Gagal'}, h = '';
+        var lab = {menunggu:'Menunggu', mengubah:'Mengubah ke 32 bit…', menyimpan:'Menyimpan…', selesai:'Selesai', gagal:'Gagal', dilewati:'Dilewati'}, h = '';
         if (UQ.length) {
             h += '<div class="akt-up-stat"><b>' + UQ.length + '</b> file · ' + n.selesai + ' selesai · ' + (n.mengubah + n.menyimpan) + ' diproses · ' + n.menunggu + ' menunggu · ' + n.gagal + ' gagal' +
+                (n.dilewati ? ' · ' + n.dilewati + ' dilewati (log non-kamera)' : '') +
                 (upSkipped ? ' · ' + upSkipped + ' dilewati (bukan .csv/.txt)' : '') + '</div><div class="akt-up-list">';
             UQ.forEach(function (x) {
                 h += '<div class="akt-up-it"><span class="akt-up-bd s-' + x.status + '">' + lab[x.status] + '</span><b>' + esc(x.name) + '</b><small>Line ' + esc(x.line) + '</small>' +
@@ -2087,7 +2128,8 @@
                     (x.warn && x.warn.length ? x.warn.map(function (w) { return '<small style="color:#fbbf24">⚠ ' + esc(w) + '</small>'; }).join('') : '') +
                     (x.status === 'selesai' ? '<small>' + esc(x.info) + '</small><small>' + esc(x.info2) + '</small>' : '') +
                     (x.status === 'gagal' ? '<small>' + esc(x.msg) + '</small><button type="button" data-retry="' + x.id + '">Ulangi</button>' : '') +
-                    (x.status === 'selesai' || x.status === 'gagal' ? '<button type="button" data-hide="' + x.id + '" style="color:#8b98a5">Sembunyikan</button>' : '') + '</div>';
+                    (x.status === 'dilewati' ? '<small>' + esc(x.msg) + '</small>' : '') +
+                    (['selesai', 'gagal', 'dilewati'].includes(x.status) ? '<button type="button" data-hide="' + x.id + '" style="color:#8b98a5">Sembunyikan</button>' : '') + '</div>';
             });
             h += '</div>';
         }
@@ -2119,9 +2161,14 @@
     var uploadDialog = document.getElementById('aktUploadLineDialog');
     var uploadLine = document.getElementById('aktUploadLine'), pendingUpload = null, uploadBatch = 0;
     var uploadContinue = document.getElementById('aktUploadLineContinue');
+    var uploadFolders = document.getElementById('aktUploadFolders');
+    var addFolder = document.getElementById('aktAddFolder');
+    var droppedPaths = new WeakMap();
+    function uploadPath(file) { return file.webkitRelativePath || droppedPaths.get(file) || file.name; }
     function askUploadLine(pending, label) {
         if (uploadDialog.open) return;
         pendingUpload = pending;
+        addFolder.hidden = uploadFolders.hidden = true;
         uploadContinue.textContent = label;
         uploadLine.value = '';
         uploadDialog.returnValue = '';
@@ -2130,11 +2177,29 @@
     function queueUpload(files, fromFolder, line) {
         var batch = ++uploadBatch;
         files.forEach(function (f) {
-            UQ.push({id:++upId, file:f, name:f.webkitRelativePath || f.name, line:line, batch:batch,
+            UQ.push({id:++upId, file:f, name:uploadPath(f), line:line, batch:batch,
                 fromFolder:fromFolder || Boolean(f.webkitRelativePath), status:'menunggu'});
         });
         upRender(); upRun();
     }
+    function stageFolders(files, line) {
+        var pending = uploadDialog.open ? pendingUpload : {files:[], fromFolder:true};
+        var selected = pending.files.concat(Array.from(files));
+        pending.files = selected.filter(function (file) { return /\.(csv|txt)$/i.test(file.name); });
+        upSkipped += selected.length - pending.files.length;
+        if (!uploadDialog.open) {
+            askUploadLine(pending, 'Mulai upload');
+            uploadLine.value = line;
+        }
+        addFolder.hidden = uploadFolders.hidden = false;
+        uploadContinue.disabled = !pending.files.length;
+        var folders = new Set(pending.files.map(function (file) { return uploadPath(file).split('/')[0]; }));
+        uploadFolders.textContent = folders.size + ' folder · ' + pending.files.length + ' file CSV/TXT siap diunggah';
+    }
+    addFolder.addEventListener('click', function () {
+        upDir.dataset.line = uploadLine.value;
+        upDir.click();
+    });
     function upAdd(files, fromFolder = false, line = '') {
         if (uploadDialog.open) return;
         var accepted = Array.from(files).filter(function (f) { return /\.(csv|txt)$/i.test(f.name); });
@@ -2144,23 +2209,26 @@
         else askUploadLine({files:accepted, fromFolder:fromFolder}, 'Mulai upload');
     }
     uploadDialog.querySelector('form').addEventListener('submit', function (event) {
-        if (event.submitter?.value !== 'upload' || !pendingUpload?.input) return;
+        if (event.submitter?.value !== 'upload' || !pendingUpload) return;
         event.preventDefault();
-        var input = pendingUpload.input;
-        input.dataset.line = uploadLine.value;
+        var pending = pendingUpload, line = uploadLine.value;
         pendingUpload = null;
         uploadDialog.close();
-        input.click();
+        if (pending.input) {
+            pending.input.dataset.line = line;
+            pending.input.click();
+        } else {
+            queueUpload(pending.files, pending.fromFolder, line);
+        }
     });
     uploadDialog.addEventListener('close', function () {
-        var pending = pendingUpload;
+        if (uploadDialog.open) return;
         pendingUpload = null;
-        if (!pending || uploadDialog.returnValue !== 'upload' || !/^[1-4]$/.test(uploadLine.value)) return;
-        queueUpload(pending.files, pending.fromFolder, uploadLine.value);
+        uploadContinue.disabled = false;
     });
     function upEntryFiles(entry, out) {   // telusuri folder yang di-drop
         return new Promise(function (res) {
-            if (entry.isFile) { entry.file(function (f) { out.push(f); res(); }, res); return; }
+            if (entry.isFile) { entry.file(function (f) { droppedPaths.set(f, entry.fullPath.replace(/^\//, '')); out.push(f); res(); }, res); return; }
             var rd = entry.createReader(), all = [];
             (function more() {
                 rd.readEntries(function (es) {
@@ -2174,7 +2242,8 @@
     document.getElementById('aktUpDirBtn').addEventListener('click', function () { askUploadLine({input:upDir}, 'Lanjut pilih folder'); });
     [upFiles, upDir].forEach(function (inp) {
         inp.addEventListener('change', function () {
-            upAdd(inp.files, inp === upDir, inp.dataset.line);
+            if (inp === upDir && inp.files.length) stageFolders(inp.files, inp.dataset.line);
+            else upAdd(inp.files, false, inp.dataset.line);
             inp.value = '';
             delete inp.dataset.line;
         });
@@ -2288,7 +2357,7 @@
         var fams = {};
         for (var i = 0; i < wait.length; i++) {
             var it = wait[i], rows, txt;
-            try { txt = await it.file.text(); rows = parseCSVBase(txt); } catch (e) { continue; }
+            try { txt = await it.file.text(); rows = parseCSV(txt); } catch (e) { continue; }
             if (!rows.length) continue;
             var ks = Object.keys(rows[0]).filter(function (k) { return k.trim() !== ''; });
             var w = ks.filter(isW), idc = ks.filter(function (k) { return !isW(k); });
@@ -2311,7 +2380,7 @@
         list.filter(function (f) { return f.merged; }).forEach(function (f) {
             var at = UQ.indexOf(f.items[0]);
             var nf = new File([famText(f)], 'gabungan_' + f.items.length + 'file.csv', {type:'text/csv'});
-            var merged = {id:++upId, file:nf, name:'Gabungan ' + f.items.length + ' file: ' + f.items.map(function (x) { return x.name; }).join(' + '),
+            var merged = {id:++upId, file:nf, fileCount:f.items.length, name:'Gabungan ' + f.items.length + ' file: ' + f.items.map(function (x) { return x.name; }).join(' + '),
                           line:f.items[0].line, batch:f.items[0].batch, status:'menunggu', paired:true, pre:'Digabung otomatis · ' + f.notes.join(' | '), warn:f.warns.slice(0, 6).concat(f.warns.length > 6 ? ['+' + (f.warns.length - 6) + ' peringatan lain'] : [])};
             UQ = UQ.filter(function (x) { return f.items.indexOf(x) < 0; });
             UQ.splice(Math.min(at < 0 ? 0 : at, UQ.length), 0, merged);
@@ -2320,82 +2389,8 @@
     }
     // PAIR-END
 
-    // ===== 3 kolom paling kanan = Total, Good, Not Good (penentu NG & NG Ratio) =====
-    // Dibaca berdasarkan POSISI (nama kolom beda tiap file). Disimpan sebagai WFFF1, WFFF2, WFFF3.
-    var CNT = ['WFFF1', 'WFFF2', 'WFFF3'];
-    // STANDAR: 3 kolom berurutan Total, Good, NG, dan semua kolom sesudahnya 0. Nama dan posisi kolom tidak dipakai.
-    // NG = kolom terakhir yang berisi. Kalau NG masih 0 semua, kolom terakhir yang berisi adalah Good.
-    function counterCols(rows) {
-        var keys = Object.keys(rows[0]).filter(isW);
-        var val = function (x) { return num(x) ?? NaN; };
-        var last = keys.length - 1;
-        while (last >= 0 && !rows.some(function (r) { var n = val(r[keys[last]]); return !isNaN(n) && n !== 0; })) last--;
-        var ends = [last, last + 1];
-        for (var e = 0; e < ends.length; e++) {
-            if (ends[e] < 2 || ends[e] >= keys.length) continue;
-            var k = keys.slice(ends[e] - 2, ends[e] + 1), act = 0, fit = 0, top = 0, good = 0;
-            rows.forEach(function (r) {
-                var v = k.map(function (c) { return val(r[c]); });
-                if (v.some(isNaN) || v.every(function (x) { return x === 0; })) return;   // sel kosong / belum menghitung
-                act++; top = Math.max(top, v[0]); good = Math.max(good, v[1]);
-                var d = v[0] - v[1] - v[2];                       // 1 = part terakhir masih diproses
-                if (v.every(function (x) { return x >= 0 && x === Math.floor(x); }) && (d === 0 || d === 1)) fit++;
-            });
-            if (top >= 5 && good >= 3 && fit >= act * 0.9) return k;
-        }
-        return null;
-    }
-    var parseCSVBase = parseCSV;
-    parseCSV = function (text) {
-        var rows = parseCSVBase(text), g = {};
-        rows.forEach(function (r) {
-            var p = pick(r, ['progno', 'prog', 'program', 'noprogram', 'programno']);
-            p = String(parseFloat(p));
-            (g[p] = g[p] || []).push(r);
-        });
-        Object.keys(g).forEach(function (p) {
-            var registers = Object.keys(g[p][0]).map(function (key) { return key.toUpperCase(); });
-            var log5 = ['W0096','W0098','W009A'];
-            var k = log5.every(function (code) { return registers.indexOf(code) >= 0; }) ? log5 : counterCols(g[p]);
-            if (k) g[p].forEach(function (r) { CNT.forEach(function (c, j) { r[c] = r[k[j]]; }); });
-        });
-        return rows;
-    };
-
-    // hitung jumlah part per baris: mendukung penanda 0/1 maupun hitungan berjalan
-    function countParts(rows) {
-        var get = function (r) { return CNT.map(function (k) { return r[k]; }); };
-        var valid = function (v) { return v.every(function (x) { return typeof x === 'number' && x >= 0; }); };
-        rows.forEach(function (r) { r._n = null; r._raw = null; r._mode = null; });
-        var ok = rows.map(get).filter(valid);
-        if (!ok.length) return;
-        // pengaman: Total harus = Good + NG di minimal 90% baris
-        if (ok.filter(function (v) { var d = v[0] - v[1] - v[2]; return d === 0 || d === 1; }).length / ok.length < 0.9) return;
-        var flag = ok.every(function (v) { return v.every(function (x) { return x <= 1; }); });
-        var prev = null;
-        rows.forEach(function (r) {
-            var v = get(r);
-            if (!valid(v)) { r._n = [0, 0, 0]; return; }
-            r._raw = v; r._mode = flag ? 'flag' : 'run';
-            if (flag) r._n = v;
-            else if (!prev) r._n = v[0] <= 1 ? v : [0, 0, 0];        // baris pertama = titik awal hitungan
-            else if (v[0] < prev[0]) r._n = v;                       // counter di-reset
-            else r._n = v.map(function (x, k) { return Math.max(0, x - prev[k]); });
-            prev = v;
-        });
-        // tidak ada satu part pun terhitung (kolom 0 semua / angka tidak berubah): jangan tampilkan 0
-        if (!rows.some(function (r) { return r._n[0] > 0 || (hasLog5(r) && r._raw && r._raw[0] > 0); })) {
-            rows.forEach(function (r) { r._n = null; r._raw = null; r._mode = null; });
-        }
-    }
-    var annotateBase = annotate;
-    annotate = function (rows, ds) { annotateBase(rows, ds); countParts(rows); };
-
-    // ===== Angka AKHIR counter (seperti di kamera), memperhatikan jam =====
-    // Satu "segmen" = satu rangkaian counter tanpa reset (urut jam). Nilai periode = angka counter di jam terakhir periode itu
-    // dikurangi angka counter di jam terakhir periode sebelumnya (kalau segmen yang sama berlanjut dari periode sebelumnya).
-    // Segmen yang baru mulai di periode ini dihitung dari 0, jadi log yang baru direkam pada 11:33 tetap menghitung part sebelumnya.
-    var SEGC = {key:'', rows:[]};
+    // G, H, I pada CSV Log 5 tetap dikenali lewat register setelah penggabungan Log 4 dan Log 5.
+    var LOG5_COUNTERS = ['W0096', 'W0098', 'W009A'];
     function tkey(r) {
         var m = /(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/.exec(r.t);
         return (m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : '') + ' ' + jam(r.t);
@@ -2416,129 +2411,52 @@
             return sum + Math.max.apply(null, Array.from(sources.values()));
         }, 0);
     }
-    function segFull() {
-        var key = curLine + '|' + curProg + '|' + DATASETS.map(function (d, i) { return d.csv + ':' + (STORE[i] && STORE[i].rows ? STORE[i].rows.length : 0); }).join(',');
-        if (SEGC.key === key) return SEGC.rows;
-        var sv = curScope, rows; curScope = 'day';
-        try { rows = allRows(); } finally { curScope = sv; }
-        var datesWithLog5 = new Set(rows.filter(hasLog5).map(function (r) { return r._d; }));
-        rows = rows.filter(function (r) {
-            return r._raw && r._mode === 'run' && (!datesWithLog5.has(r._d) || (hasLog5(r) && r._raw[0] > 0));
-        });
-        rows.sort(function (a, b) { var x = tkey(a), y = tkey(b); return x < y ? -1 : x > y ? 1 : 0; });
-        var seg = 0, prev = null;
-        rows.forEach(function (r, i) {
-            if (prev && (r._raw[0] < prev._raw[0] ||
-                (hasLog5(r) && r._d !== prev._d && r._source !== prev._source))) seg++;
-            r._seg = seg; r._ord = i; prev = r;
-        });
-        SEGC = {key:key, rows:rows};
-        return rows;
-    }
-    function finalCount(data, retried) {
-        var full = segFull(), by = {}, any = false, stale = false;
-        data.forEach(function (r) {
-            if (!r._raw || r._mode !== 'run') return;
-            if (r._seg === undefined) { stale = true; return; }
-            var s = by[r._seg] || (by[r._seg] = {lo:r, hi:r});
-            if (r._ord < s.lo._ord) s.lo = r;
-            if (r._ord > s.hi._ord) s.hi = r;
-            any = true;
-        });
-        if (stale && !retried) { SEGC.key = ''; return finalCount(data, true); }
-        if (!any) return null;
-        var c = {total:0, good:0, ng:0};
-        Object.keys(by).forEach(function (k) {
-            var s = by[k], b = full[s.lo._ord - 1], base = (b && b._seg === s.lo._seg) ? b._raw : [0, 0, 0];
-            c.total += Math.max(0, s.hi._raw[0] - base[0]);
-            c.good += Math.max(0, s.hi._raw[1] - base[1]);
-            c.ng += Math.max(0, s.hi._raw[2] - base[2]);
-        });
-        return c.total ? c : null;
-    }
-
     var summarizeBase = summarize;
     summarize = function (data) {
         var o = summarizeBase(data);
-        o.cnt = null; o.aiNg = o.ng;
-        var splitLogs = data.some(hasLog5);
-        var log4Counters = {
-            '38': splitLogs ? ['W0086','W0088','W008A'] : null,
-            '49': ['W006C','W006E','W0070'],
-            '50': ['W005C','W005E','W0060']
-        }[PROG];
-        if (splitLogs || log4Counters) {
-            o.total = sharedPartCount(data);
-            var readings = new Map();
-            function readCounters(columns) {
-                readings.clear();
-                data.forEach(function (r, i) {
-                    var values = columns.map(function (k) { return r[k]; });
-                    if (values.every(function (v) { return Number.isInteger(v) && v >= 0; }) &&
-                        [0, 1].includes(values[0] - values[1] - values[2])) {
-                        var time = tkey(r);
-                        if (values[0] || !readings.has(time)) readings.set(time, {index:i, values:values});
-                    }
-                });
-                return Array.from(readings.values()).some(function (r) { return r.values[0] > 0; });
+        var ai = new Map(o.list.map(function (entry) { return [tkey(data[entry.i]), entry]; }));
+        var details = new Map(), readings = new Map();
+        data.forEach(function (row, index) {
+            var key = tkey(row);
+            if (hasLog4(row)) details.set(key, index);
+            if (hasLog5(row)) readings.set(key, {index:index, date:row._d, values:LOG5_COUNTERS.map(function (code) { return row[code]; })});
+        });
+        var lastByDate = new Map(), confirmedNg = [];
+        Array.from(readings.keys()).sort().forEach(function (key) {
+            var entry = readings.get(key), previous = lastByDate.get(entry.date);
+            lastByDate.set(entry.date, entry.values);
+            if (previous && Number.isInteger(previous[2]) && entry.values[2] === previous[2] + 1 && entry.values[0] > previous[0]) {
+                confirmedNg.push(ai.get(key) || {i:details.get(key) ?? entry.index, set:0, sides:[{side:'KAMERA', tool:'Not Good', score:null}], race:[]});
             }
-            var source = 'Log 5';
-            var available = readCounters(['W0096','W0098','W009A']);
-            if (!available && log4Counters) {
-                source = 'Log 4';
-                available = readCounters(log4Counters);
-            }
-            if (!available) {
-                o.cnt = {total:o.total, good:null, ng:null};
-                o.list = [];
-                return o;
-            }
-            if (readings.size) {
-                var good = 0, ng = 0, prev = null, confirmedNg = [];
-                var ai = new Map(o.list.map(function (entry) { return [tkey(data[entry.i]), entry]; }));
-                var details = new Map();
-                data.forEach(function (row, i) { if (hasLog4(row)) details.set(tkey(row), i); });
-                Array.from(readings.keys()).sort().forEach(function (time) {
-                    var entry = readings.get(time), v = entry.values, before = prev;
-                    prev = v;
-                    // Hitungan awal hanya acuan. Reset dan lompatan tidak mengonfirmasi hasil satu part.
-                    if (!before || v[0] < before[0]) return;
-                    var pass = v[1] - before[1], fail = v[2] - before[2];
-                    if (pass < 0 || fail < 0 || pass + fail !== 1) return;
-                    good += pass; ng += fail;
-                    if (fail) confirmedNg.push(ai.get(time) || {i:details.get(time) ?? entry.index, set:0,
-                        sides:[{side:'KAMERA', tool:'Not Good', score:null}], race:[]});
-                });
-                o.cnt = {total:o.total, good:good, ng:ng, observed:true, source:source};
-                o.ng = ng;
-                o.list = confirmedNg;
-            }
-            return o;
-        }
-        if (data.length && data.every(function (r) { return r._n; })) {
-            var c = {total:0, good:0, ng:0};
-            data.forEach(function (r) { c.total += r._n[0]; c.good += r._n[1]; c.ng += r._n[2]; });
-            var fc = finalCount(data); if (fc) c = fc;      // angka akhir counter (seperti kamera); selisih hanya cadangan
-            if (c.total) {      // kalau tidak ada hitungan, jangan tampilkan 0
-                o.cnt = c;
-                var byI = {}; o.list.forEach(function (e) { byI[e.i] = e; });
-                var merged = [];
-                data.forEach(function (r, i) {
-                    if (!(r._n[2] > 0)) return;
-                    var e = byI[i];
-                    if (!e) {
-                        var set = 0;
-                        for (var k = 1; k <= 4; k++) { if (r[AI_SLOT[k]] > 0) { set = k; break; } }
-                        e = {i:i, set:set, sides:[{side:'KAMERA', tool:'Not Good', score:null}],
-                             race:RACE_COLS.filter(function (x) { return r[x] > 0; }).map(function (x) { return x + '=' + fmt(r[x]); })};
-                    }
-                    merged.push(e);
-                });
-                o.list = merged; o.ng = c.ng; o.total = c.total;   // NG dan total mengikuti kolom CSV
-            }
-        }
+        });
+        // Tiga nol berarti counter Log 5 belum mencatat hasil.
+        var last = Array.from(lastByDate.values(), function (values) {
+            return values.every(function (value) { return value === 0; }) ? [null, null, null] : values;
+        });
+        var sumColumn = function (index) {
+            var values = last.map(function (row) { return row[index]; });
+            return values.length && values.every(function (value) { return Number.isInteger(value) && value >= 0; })
+                ? values.reduce(function (sum, value) { return sum + value; }, 0) : null;
+        };
+        var log5Total = sumColumn(0);
+        var good = sumColumn(1), ng = sumColumn(2);
+        var pending = log5Total === null || good === null || ng === null ? null : log5Total - good - ng;
+        o.aiNg = o.ng;
+        o.cnt = {total:sharedPartCount(data), log5Total:log5Total, good:good, ng:ng,
+            log4Rows:data.filter(hasLog4).length, log5Rows:data.filter(hasLog5).length,
+            zeroCounters:lastByDate.size > 0 && Array.from(lastByDate.values()).every(function (values) {
+                return values.every(function (value) { return value === 0; });
+            }),
+            pending:pending, classified:pending !== null && pending >= 0 ? log5Total - pending : null};
+        o.total = o.cnt.total;
+        o.ng = o.cnt.ng;
+        o.list = o.ng === null ? o.list.map(function (entry) { return Object.assign({aiOnly:true}, entry); }) :
+            o.ng ? confirmedNg : [];
         return o;
     };
+    function log5NgRatio(counter) {
+        return counter.ng === null ? '–' : pct(counter.ng, counter.classified);
+    }
 
     // kartu ringkasan: Total, Good, NG, NG Ratio, Yield diambil dari 3 kolom
     var applySummaryBase = applySummary;
@@ -2553,31 +2471,42 @@
             if (i === 1) cards[i].querySelector('.k').textContent = 'Good';
             if (sub !== undefined) cards[i].querySelector('.s').innerHTML = sub;
         };
-        if (!c) { cards[4].querySelector('.s').innerHTML += '<br><b>dari flag AI</b> (kolom Total/Good/NG tidak ada)'; return; }
-        set(0, NUM(c.total));
-        if (c.good === null || c.ng === null) {
-            set(1, '–', 'Counter Good belum tersedia');
-            set(3, '–', 'Counter NG belum tersedia');
-            set(4, '–', 'Counter hasil belum tersedia');
-            set(5, '–', 'Counter hasil belum tersedia');
-            return;
+        set(0, NUM(c.total), 'Rekaman gabungan · Log 4: ' + NUM(c.log4Rows) + ' · Log 5: ' + NUM(c.log5Rows));
+        var aiGood = SUM.s.bothOk, aiFail = SUM.s.aiNg, aiClassified = aiGood + aiFail;
+        set(1, NUM(c.good ?? aiGood), c.good === null ?
+            'Jumlah rekaman dengan FRONT dan REAR OK' : 'Angka akhir kolom H · Log 5');
+        if (c.good === null) cards[1].querySelector('.k').textContent = 'FRONT + REAR OK';
+        if (!RACE_LIMIT) {
+            set(2, '0', 'Belum ada hasil yang terverifikasi tanpa batas race');
+            cards[2].querySelector('.k').textContent = 'OK* terverifikasi';
         }
-        set(1, NUM(c.good), c.observed ? 'Good teramati dari counter ' + c.source : 'Good (angka akhir counter)');
-        set(3, NUM(c.ng), (c.observed ? 'NG teramati dari counter ' + c.source : 'Not Good (angka akhir counter)') + '<br>AI Fail: ' + NUM(SUM.s.aiNg) + (c.ng ? ' · <u>klik detail ▸</u>' : '') +
-            (SUM.s.list.length < c.ng ? '<br><small>' + NUM(SUM.s.list.length) + ' punya jam, sisanya tercatat sebelum log mulai</small>' : ''));
-        set(4, pct(c.ng, c.total), NUM(c.ng) + ' NG / ' + NUM(c.total) + ' part');
-        set(5, pct(c.good, c.total), 'Good / Total' + (c.observed && c.total > c.good + c.ng
-            ? '<br>' + NUM(c.total - c.good - c.ng) + ' part tanpa hasil terkonfirmasi' : ''));
+        set(3, NUM(c.ng ?? aiFail), c.ng === null ?
+            'Jumlah rekaman dengan indikasi AI Fail · counter NG Log 5 belum tersedia' :
+            'Angka akhir kolom I · Log 5' + (SUM.s.list.length ? ' · <u>klik detail ▸</u>' : '') +
+            (SUM.s.list.length < c.ng ? '<br><small>' + NUM(SUM.s.list.length) + ' kejadian dengan jam teridentifikasi</small>' : ''));
+        if (c.ng === null) cards[3].querySelector('.k').textContent = 'Indikasi AI Fail';
+        set(4, log5NgRatio(c), 'Kolom G, H, I · Log 5' +
+            (c.pending === null ? (c.log5Rows ? '<br>Log 5 terbaca, counter kosong atau nol' : '<br>Belum ada rekaman Log 5') : c.pending < 0 ? '<br>Good + NG melebihi Total' :
+                '<br>' + NUM(c.ng) + ' NG / ' + NUM(c.classified) + ' part dengan hasil' +
+                (c.pending ? ' · ' + NUM(c.pending) + ' belum punya hasil' : '')));
+        set(5, c.good === null ? '–' : pct(c.good, c.log5Total),
+            c.good === null || !c.log5Total ? 'Butuh counter Good dan Total Log 5' : 'Kolom H ÷ G · Log 5');
+        if (aiClassified && !c.classified) {
+            cards[4].querySelector('.k').textContent = 'Rasio indikasi AI Fail';
+            set(4, pct(aiFail, aiClassified), NUM(aiFail) + ' dari ' + NUM(aiClassified) + ' rekaman dengan hasil AI teridentifikasi');
+        }
+        if (aiClassified && (c.good === null || !c.log5Total)) {
+            cards[5].querySelector('.k').textContent = 'Rasio FRONT + REAR OK';
+            set(5, pct(aiGood, aiClassified), NUM(aiGood) + ' dari ' + NUM(aiClassified) + ' rekaman dengan hasil AI teridentifikasi');
+        }
     };
 
     // rekap harian / mingguan / bulanan
-    var ratioLineBase = ratioLine;
     ratioLine = function (label, rows) {
         var c = summarize(rows).cnt;
-        if (!c) return ratioLineBase(label, rows) + ' <small>(flag AI)</small>';
-        if (c.good === null || c.ng === null) return '<b>' + esc(label) + '</b> · ' + NUM(c.total) + ' part · Counter hasil belum tersedia';
-        return '<b>' + esc(label) + '</b> · ' + NUM(c.total) + ' part · Good ' + NUM(c.good) + ' · NG ' + NUM(c.ng) +
-            ' · <b style="color:' + NGC + '">NG Ratio ' + pct(c.ng, c.total) + '</b>';
+        if (c.ng === null) return '<b>' + esc(label) + '</b> · Counter NG Log 5 belum tersedia';
+        return '<b>' + esc(label) + '</b> · NG ' + NUM(c.ng) +
+            ' · <b style="color:' + NGC + '">NG Ratio ' + log5NgRatio(c) + '</b>';
     };
 
     // ===== Ringkasan per TANGGAL: gabungan semua file (baris kembar dibuang), sinkron dengan dropdown tanggal =====
