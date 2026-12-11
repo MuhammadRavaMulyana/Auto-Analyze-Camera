@@ -662,6 +662,8 @@
             var message = ch.code === 'W????' ? 'Alamat register belum diisi (lihat PENDING_REG)' : 'Tidak ada data untuk kode ' + ch.code;
             if (log5Rows.length) {
                 message = 'Log 5 terbaca: ' + NUM(log5Rows.length) + ' rekaman, ' + NUM(zero) + ' bernilai nol pada W0094.';
+            } else if (data.some(function (row) { return row[ch.code] === 0; })) {
+                message = 'Register ' + ch.code + ' terbaca, tetapi tidak mencatat pengukuran nonnol pada periode ini.';
             }
             el('text', {x:W / 2, y:H / 2, 'text-anchor':'middle'}, svg).textContent = message;
             return;
@@ -713,11 +715,13 @@
                 pen = true;
             });
         }
-        // Data jarang (mis. lebar race yang hanya terisi saat AI Fail): sambungkan titik-titik yang ada dengan garis (tanpa penanda titik).
+        // Tool yang hanya aktif saat AI Fail dapat memiliki satu pengukuran saja.
         var sparse = ch.kind !== 'det' && ok.length > 0 && ok.length < n * 0.5;
         if (sparse) {
-            d = ''; pen = false;
-            st.vals.forEach(function (v, i) { if (v === null) return; d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; });
+            d = '';
+            st.vals.forEach(function (v, i) {
+                if (v !== null) el('circle', {cx:x(i), cy:y(v), r:2.5, fill:'#4da3ff'}, svg);
+            });
         }
         el('path', {d:d, fill:'none', stroke:'#4da3ff', 'stroke-width':1.4, 'stroke-linejoin':'round'}, svg);
         // penanda NG: garis merah putus-putus di jam part NG (dari ringkasan AI)
@@ -912,13 +916,17 @@
         redraw(data);
     }
     function countCard(data) {
-        var total = data.length, pass = null, fail = null;
+        var total = data.length, pass = null, fail = null, aiPass = false, aiFail = false;
         var ratioTotal = null, failRatio = '', log5Rows = 0, zeroCounters = false;
         var events = [];
         if (LAYOUT === 'duo') {
-            var S = summarize(data);
+            var S = SUM.s;
             events = S.list.filter(function (e) { return !ngChart(e.sides[0].tool) && e.sides[0].tool === 'Not Good'; });
             total = S.cnt.total; pass = S.cnt.good; fail = S.cnt.ng; ratioTotal = S.cnt.log5Total;
+            aiPass = pass === null;
+            aiFail = fail === null;
+            if (aiPass) pass = S.bothOk;
+            if (aiFail) fail = S.aiNg;
             log5Rows = S.cnt.log5Rows; zeroCounters = S.cnt.zeroCounters;
             failRatio = S.cnt.classified ? log5NgRatio(S.cnt) + ' dari part dengan hasil Log 5' : '';
         }
@@ -927,15 +935,19 @@
         card.id = 'akt-counter-card';
         var log5 = TOOLS.some(function (tool) { return tool.log === 5; });
         var no = log5 ? '38' : numOf('Count'), last = log5 ? '40' : numOf('Count Fail');
-        var counterValue = function (value) { return value === null ? (zeroCounters ? '0' : '–') : NUM(value); };
+        var counterValue = function (value) { return value === null ? '–' : NUM(value); };
         var counterStatus = zeroCounters ? 'Nilai mentah G, H, I = 0. Counter hasil belum mencatat produksi.' :
-            log5Rows ? 'Counter baris terakhir · ' + NUM(log5Rows) + ' rekaman Log 5 terbaca' : 'Belum ada rekaman Log 5 pada periode ini.';
+            log5Rows ? 'Akumulasi counter Log 5 per segmen reset · ' + NUM(log5Rows) + ' rekaman Log 5 terbaca' : 'Belum ada rekaman Log 5 pada periode ini.';
+        if (ratioTotal !== null && total !== ratioTotal) {
+            counterStatus += ' · Selisih jumlah rekaman dan counter: ' + NUM(total - ratioTotal);
+        }
         card.innerHTML = '<div class="akt-tool-head"><span class="akt-no">' + (last !== no && last !== '–' ? no + '–' + last : no) + '</span>' +
-            '<h3 class="akt-name">Total Data · Pass · Fail · Log 5</h3></div><div class="akt-cnt">' +
-            '<div class="akt-cnt-t"><div class="k">Total Data · G</div><div class="v">' + counterValue(ratioTotal) + '</div></div>' +
-            '<div class="akt-cnt-t"><div class="k">Total Count Pass · H</div><div class="v" style="color:#4ade80">' + counterValue(pass) + '</div><div class="s">' + (pass === null || !ratioTotal ? '' : pct(pass, ratioTotal) + ' dari total Log 5') + '</div></div>' +
-            '<div class="akt-cnt-t"><div class="k">Total Count Fail · I</div><div class="v" style="color:#ff6b6b">' + counterValue(fail) + '</div><div class="s">' + failRatio + '</div></div></div>' +
-            '<div class="akt-chart-stat" style="padding:0 14px 14px">' + counterStatus + ' · Rekaman gabungan Log 4 + Log 5: ' + NUM(total) + '</div>';
+            '<h3 class="akt-name">Total Data · Pass · Fail</h3></div><div class="akt-cnt">' +
+            '<div class="akt-cnt-t"><div class="k">Total Data</div><div class="v">' + NUM(total) + '</div><div class="s">Rekaman gabungan Log 4 + Log 5' +
+                (ratioTotal === null ? '' : ' · G Log 5: ' + NUM(ratioTotal)) + '</div></div>' +
+            '<div class="akt-cnt-t"><div class="k">' + (aiPass ? 'FRONT + REAR OK' : 'Total Count Pass · H') + '</div><div class="v" style="color:#4ade80">' + counterValue(pass) + '</div><div class="s">' + (!aiPass && pass !== null && ratioTotal ? pct(pass, ratioTotal) + ' dari total Log 5' : '') + '</div></div>' +
+            '<div class="akt-cnt-t"><div class="k">' + (aiFail ? 'Indikasi AI Fail' : 'Total Count Fail · I') + '</div><div class="v" style="color:#ff6b6b">' + counterValue(fail) + '</div><div class="s">' + failRatio + '</div></div></div>' +
+            '<div class="akt-chart-stat" style="padding:0 14px 14px">' + counterStatus + '</div>';
         if (events.length) {
             var actions = document.createElement('div');
             actions.className = 'toolbar';
@@ -1064,10 +1076,10 @@
         if (rg) rg.textContent = 'Data CSV · ' + SUM.label + ' · PROG ' + PROG + ' · ' + (SCOPE_TXT[curScope] || '') + ' · ' + curDate + ' · ' + SUM.range;
         if (st) st.innerHTML = '<span class="csv-sum" style="font-size:12px;opacity:.8">sumber: ' + SUM.src + '</span>';
     }
-    function updateSummary(data, ds) {
+    function updateSummary(data) {
         if (LAYOUT !== 'duo') { SUM = null; return; }   // aturan ringkasan ini untuk susunan register baru
-        SUM = {s:summarize(data), label:ds.label, src:SOURCE,
-               range:(data.length ? jam(data[0].t).slice(0, 5) + ' – ' + jam(data[data.length - 1].t).slice(0, 5) : '')};
+        SUM = {s:summarize(data), label:(curLine ? 'Line ' + curLine : 'Line belum ditentukan') + ' · ' + dayLabel(curDate),
+               src:'data kamera', range:'periode terpilih'};
         applySummary();
     }
     // monitoring.js menulis ulang kartu ringkasan dari database; tulis ulang dengan data CSV kalau itu terjadi
@@ -1316,6 +1328,7 @@
     // Daftar tanggal mencakup semua program. Data grafik tetap mengikuti program aktif.
     function calcDates() {
         ALL_DATES = {};
+        dateRecordCounts = null;
         STORE.forEach(function (st, i) {
             if (!st.rows || !inLine(i)) return;
             Object.keys(st.dates).forEach(function (d) {
@@ -1465,10 +1478,10 @@
             return;
         }
         info.hidden = false;
+        updateSummary(rows);
         build(rows);
         info.textContent += ' · ' + ds.label + ' · ' + SCOPE_TXT[curScope] + ' · tampilan v30';
         info.textContent += diagRegs(rows);
-        updateSummary(rows, ds);   // dihitung sebelum grafik digambar ulang supaya penanda NG ikut tampil
         applyFilter();
     }
     function selectLine(line) {
@@ -1863,21 +1876,50 @@
     };
 
     // ===== NG Ratio per hari / minggu / bulan =====
-    function allRows(prog, layout) {   // gabungan semua file untuk PROG yang dipilih, baris kembar dibuang
-        var seen = {}, out = [], want = curScope === 'shift1' ? 1 : curScope === 'shift2' ? 2 : 0;
+    function allRows(prog, layout, scope = curScope) {   // gabungan semua file untuk PROG yang dipilih, baris kembar dibuang
+        var seen = {}, out = [], want = scope === 'shift1' ? 1 : scope === 'shift2' ? 2 : 0;
         STORE.forEach(function (s, i) {
             if (!s || !s.rows || !inLine(i) || s.layout !== (layout || 'duo') || progOf(i) !== (prog || curProg)) return;
             var mine = {};                       // baris kembar hanya dibuang antar file, bukan di dalam satu file
             s.rows.forEach(function (r) {
                 if (!r._d || (want && r._s !== want)) return;
-                var k = hasLog5(r) && !hasLog4(r)
-                    ? [r._d, tkey(r), r.W0096, r.W0098, r.W009A].join('|')
-                    : [r._d, tkey(r), r.W0016, r.W0018, r.W0050, r.W0068].join('|');
-                if (!seen[k]) { mine[k] = 1; out.push(r); }
+                logParts(r).forEach(function (part) {
+                    var registers = Object.keys(part).filter(function (key) { return isW(key) && part[key] != null; }).sort();
+                    var k = JSON.stringify([tkey(part), registers.map(function (key) { return [key, part[key]]; })]);
+                    if (!seen[k]) { mine[k] = 1; out.push(part); }
+                });
             });
             Object.assign(seen, mine);
         });
-        return out;
+        return combineLogRows(out);
+    }
+    function logParts(row) {
+        if (!hasLog4(row) || !hasLog5(row)) return [row];
+        var left = {}, right = {};
+        Object.keys(row).forEach(function (key) {
+            if (!isW(key)) left[key] = right[key] = row[key];
+            else if (row[key] != null) (wNum(key) < 0x94 ? left : right)[key] = row[key];
+        });
+        return [left, right];
+    }
+    function combineLogRows(rows) {
+        var byTime = new Map();
+        rows.forEach(function (row) {
+            var time = tkey(row), group = byTime.get(time) || {left:[], right:[], other:[]};
+            (hasLog4(row) ? group.left : hasLog5(row) ? group.right : group.other).push(row);
+            byTime.set(time, group);
+        });
+        return Array.from(byTime.values()).flatMap(function (group) {
+            // Pasangkan hanya jika kedua log memiliki satu rekaman pada detik yang sama.
+            if (group.left.length === 1 && group.right.length === 1) {
+                var part = Object.assign({}, group.left[0]);
+                Object.keys(group.right[0]).forEach(function (key) {
+                    if (isW(key) && group.right[0][key] != null && part[key] == null) part[key] = group.right[0][key];
+                });
+                return [part].concat(group.other);
+            }
+            return group.left.concat(group.right, group.other);
+        });
     }
     function periodKey(d, mode) {
         if (mode === 'month') return d.slice(0, 7);
@@ -2398,19 +2440,6 @@
     function hasLog4(r) { return r.W0016 != null || r.W0018 != null; }
     function hasLog5(r) { return ['W0094','W0096','W0098','W009A'].some(function (k) { return r[k] != null; }); }
 
-    // Pada timestamp yang sama, data di Log 4 dan Log 5 dapat berasal dari part yang sama.
-    function sharedPartCount(rows) {
-        var times = new Map();
-        rows.forEach(function (r) {
-            var key = tkey(r);
-            var sources = times.get(key) || new Map();
-            sources.set(r._source, (sources.get(r._source) || 0) + 1);
-            times.set(key, sources);
-        });
-        return Array.from(times.values()).reduce(function (sum, sources) {
-            return sum + Math.max.apply(null, Array.from(sources.values()));
-        }, 0);
-    }
     var summarizeBase = summarize;
     summarize = function (data) {
         var o = summarizeBase(data);
@@ -2421,31 +2450,29 @@
             if (hasLog4(row)) details.set(key, index);
             if (hasLog5(row)) readings.set(key, {index:index, date:row._d, values:LOG5_COUNTERS.map(function (code) { return row[code]; })});
         });
-        var lastByDate = new Map(), confirmedNg = [];
+        var lastByDate = new Map(), totals = [0, 0, 0], confirmedNg = [];
         Array.from(readings.keys()).sort().forEach(function (key) {
-            var entry = readings.get(key), previous = lastByDate.get(entry.date);
-            lastByDate.set(entry.date, entry.values);
-            if (previous && Number.isInteger(previous[2]) && entry.values[2] === previous[2] + 1 && entry.values[0] > previous[0]) {
+            var entry = readings.get(key), values = entry.values;
+            if (!values.every(function (value) { return Number.isInteger(value) && value >= 0; }) || values[0] === 0) return;
+            var previous = lastByDate.get(entry.date);
+            lastByDate.set(entry.date, values);
+            // Jika counter sudah berjalan saat log dimulai, angka pertama menjadi acuan periode.
+            var base = !previous ? (values[0] > 1 ? values : [0, 0, 0]) :
+                values[0] < previous[0] ? [0, 0, 0] : previous;
+            var increments = values.map(function (value, i) { return value - base[i]; });
+            if (increments.some(function (value) { return value < 0; })) return;
+            increments.forEach(function (value, i) { totals[i] += value; });
+            if (increments[2] === 1 && increments[0] <= 1) {
                 confirmedNg.push(ai.get(key) || {i:details.get(key) ?? entry.index, set:0, sides:[{side:'KAMERA', tool:'Not Good', score:null}], race:[]});
             }
         });
-        // Tiga nol berarti counter Log 5 belum mencatat hasil.
-        var last = Array.from(lastByDate.values(), function (values) {
-            return values.every(function (value) { return value === 0; }) ? [null, null, null] : values;
-        });
-        var sumColumn = function (index) {
-            var values = last.map(function (row) { return row[index]; });
-            return values.length && values.every(function (value) { return Number.isInteger(value) && value >= 0; })
-                ? values.reduce(function (sum, value) { return sum + value; }, 0) : null;
-        };
-        var log5Total = sumColumn(0);
-        var good = sumColumn(1), ng = sumColumn(2);
+        var [log5Total, good, ng] = lastByDate.size ? totals : [null, null, null];
         var pending = log5Total === null || good === null || ng === null ? null : log5Total - good - ng;
         o.aiNg = o.ng;
-        o.cnt = {total:sharedPartCount(data), log5Total:log5Total, good:good, ng:ng,
+        o.cnt = {total:data.length, log5Total:log5Total, good:good, ng:ng,
             log4Rows:data.filter(hasLog4).length, log5Rows:data.filter(hasLog5).length,
-            zeroCounters:lastByDate.size > 0 && Array.from(lastByDate.values()).every(function (values) {
-                return values.every(function (value) { return value === 0; });
+            zeroCounters:readings.size > 0 && Array.from(readings.values()).every(function (entry) {
+                return entry.values.every(function (value) { return value === 0; });
             }),
             pending:pending, classified:pending !== null && pending >= 0 ? log5Total - pending : null};
         o.total = o.cnt.total;
@@ -2474,7 +2501,7 @@
         set(0, NUM(c.total), 'Rekaman gabungan · Log 4: ' + NUM(c.log4Rows) + ' · Log 5: ' + NUM(c.log5Rows));
         var aiGood = SUM.s.bothOk, aiFail = SUM.s.aiNg, aiClassified = aiGood + aiFail;
         set(1, NUM(c.good ?? aiGood), c.good === null ?
-            'Jumlah rekaman dengan FRONT dan REAR OK' : 'Angka akhir kolom H · Log 5');
+            'Jumlah rekaman dengan FRONT dan REAR OK' : 'Akumulasi counter kolom H · Log 5');
         if (c.good === null) cards[1].querySelector('.k').textContent = 'FRONT + REAR OK';
         if (!RACE_LIMIT) {
             set(2, '0', 'Belum ada hasil yang terverifikasi tanpa batas race');
@@ -2482,7 +2509,7 @@
         }
         set(3, NUM(c.ng ?? aiFail), c.ng === null ?
             'Jumlah rekaman dengan indikasi AI Fail · counter NG Log 5 belum tersedia' :
-            'Angka akhir kolom I · Log 5' + (SUM.s.list.length ? ' · <u>klik detail ▸</u>' : '') +
+            'Akumulasi counter kolom I · Log 5' + (SUM.s.list.length ? ' · <u>klik detail ▸</u>' : '') +
             (SUM.s.list.length < c.ng ? '<br><small>' + NUM(SUM.s.list.length) + ' kejadian dengan jam teridentifikasi</small>' : ''));
         if (c.ng === null) cards[3].querySelector('.k').textContent = 'Indikasi AI Fail';
         set(4, log5NgRatio(c), 'Kolom G, H, I · Log 5' +
@@ -2509,31 +2536,25 @@
             ' · <b style="color:' + NGC + '">NG Ratio ' + log5NgRatio(c) + '</b>';
     };
 
-    // ===== Ringkasan per TANGGAL: gabungan semua file (baris kembar dibuang), sinkron dengan dropdown tanggal =====
-    function dayRows(d) {
-        return allRows().filter(function (r) { return r._d === d; })
-            .sort(function (a, b) { return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
-    }
-    var applyFileSummary = applySummary;
-    applySummary = function () {
-        if (!SUM) return;
-        var keep = SUM.s, range = SUM.range, src = SUM.src, label = SUM.label;
-        SUM.s = summarize(dayRows(curDate)); SUM.range = 'periode terpilih'; SUM.src = 'data kamera';
-        SUM.label = (curLine ? 'Line ' + curLine : 'Line belum ditentukan') + ' · ' + dayLabel(curDate);
-        try { applyFileSummary(); } finally { SUM.s = keep; SUM.range = range; SUM.src = src; SUM.label = label; }
-    };
-    var fillDateBase = fillDateSelect;
+    var fillDateBase = fillDateSelect, dateRecordCounts = null;
     fillDateSelect = function () {
         fillDateBase();
         if (!fDate) return;
-        var scope = curScope, rowsByDate = {};
-        curScope = 'day';
-        allRows().forEach(function (r) { (rowsByDate[r._d] = rowsByDate[r._d] || []).push(r); });
-        curScope = scope;
+        if (!dateRecordCounts) {
+            dateRecordCounts = {};
+            var programs = new Set(Object.values(ALL_DATES).flatMap(function (entries) { return Array.from(entries); }));
+            programs.forEach(function (program) {
+                ['duo', 'tri'].forEach(function (layout) {
+                    allRows(program, layout, 'day').forEach(function (row) {
+                        dateRecordCounts[row._d] = (dateRecordCounts[row._d] || 0) + 1;
+                    });
+                });
+            });
+        }
         [].forEach.call(fDate.options, function (o) {
-            var rows = rowsByDate[o.value];
-            if (rows) o.textContent = dayLabel(o.value) + ' · ' +
-                NUM(rows.some(hasLog5) ? sharedPartCount(rows) : rows.length) + ' rekaman (CSV)';
+            var count = dateRecordCounts[o.value];
+            if (count) o.textContent = dayLabel(o.value) + ' · ' +
+                NUM(count) + ' rekaman (semua PROG)';
         });
     };
 
