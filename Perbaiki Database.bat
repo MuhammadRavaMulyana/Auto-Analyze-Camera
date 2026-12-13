@@ -1,7 +1,10 @@
 @echo off
 REM ============================================================================
-REM  Klik 2x file ini kalau MySQL XAMPP tidak mau menyala dan website
-REM  menampilkan "SQLSTATE[HY000] [2002] No connection could be made ...".
+REM  Klik 2x file ini kalau database bermasalah. Dua gejalanya:
+REM   - website menampilkan error merah "SQLSTATE[HY000] [2002] No connection..."
+REM     (MySQL benar-benar mati), atau
+REM   - halaman web muter terus tanpa pesan apa pun (MySQL menyala, port 3306
+REM     terbuka, tetapi menggantung di tengah proses start dan tidak pernah menjawab).
 REM  Penyebab paling sering: laptop mati mendadak / XAMPP ditutup paksa sehingga
 REM  tabel sistem XAMPP (mysql\db) ditandai "marked as crashed".
 REM
@@ -25,8 +28,10 @@ if not exist "%BIN%\aria_chk.exe" (
 )
 
 echo [1/4] Menghentikan MySQL dengan rapi bila sedang menyala...
-REM  dimatikan paksa = tabel sistem ditandai crashed lagi, jadi coba shutdown normal dulu
-"%BIN%\mysqladmin.exe" -u root shutdown >nul 2>&1
+REM  dimatikan paksa = tabel sistem ditandai crashed lagi, jadi coba shutdown normal dulu.
+REM  --connect-timeout wajib: MySQL yang menggantung menerima koneksi tetapi tidak pernah
+REM  menjawab, dan tanpa batas waktu skrip ini ikut menggantung di baris ini.
+"%BIN%\mysqladmin.exe" -u root -h 127.0.0.1 --connect-timeout=5 shutdown >nul 2>&1
 set /a TRY=0
 :stopping
 tasklist /fi "IMAGENAME eq mysqld.exe" | %SystemRoot%\System32\find.exe /i "mysqld.exe" >nul
@@ -37,10 +42,10 @@ if %TRY% geq 20 (
     taskkill /f /im mysqld.exe >nul 2>&1
     goto stopped
 )
-%SystemRoot%\System32\timeout.exe /t 1 /nobreak >nul
+%SystemRoot%\System32\ping.exe -n 2 127.0.0.1 >nul
 goto stopping
 :stopped
-%SystemRoot%\System32\timeout.exe /t 2 /nobreak >nul
+%SystemRoot%\System32\ping.exe -n 4 127.0.0.1 >nul
 
 for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmm"') do set "STAMP=%%i"
 set "BAK=%XAMPP%\mysql\backup_tabel_sistem_%STAMP%"
@@ -85,19 +90,25 @@ if errorlevel 1 (
 )
 
 echo [4/4] Menyalakan MySQL lagi...
-start "MySQL XAMPP" /min "%BIN%\mysqld.exe" --defaults-file="%BIN%\my.ini" --standalone
+REM  Start-Process = MySQL punya proses sendiri, tidak ikut mati saat jendela ini
+REM  ditutup setelah "Press any key". Dulu MySQL ikut tertutup di sini, lalu rusak lagi.
+powershell -NoProfile -Command "Start-Process -FilePath '%BIN%\mysqld.exe' -ArgumentList '--defaults-file=%BIN%\my.ini','--standalone' -WindowStyle Minimized"
 set /a TRY=0
 :wait
-netstat -ano | findstr /r /c:":3306 .*LISTENING" >nul
+"%BIN%\mysqladmin.exe" -u root -h 127.0.0.1 --connect-timeout=3 ping >nul 2>&1
 if not errorlevel 1 goto ok
 set /a TRY+=1
-if %TRY% geq 30 goto gagal
-%SystemRoot%\System32\timeout.exe /t 1 /nobreak >nul
+if %TRY% geq 40 goto gagal
+%SystemRoot%\System32\ping.exe -n 2 127.0.0.1 >nul
 goto wait
 
 :ok
+REM  pastikan tidak mati lagi beberapa detik kemudian
+%SystemRoot%\System32\ping.exe -n 4 127.0.0.1 >nul
+"%BIN%\mysqladmin.exe" -u root -h 127.0.0.1 --connect-timeout=3 ping >nul 2>&1
+if errorlevel 1 goto gagal
 echo.
-echo [SELESAI] MySQL sudah menyala lagi (port 3306).
+echo [SELESAI] MySQL sudah menyala lagi dan menjawab (port 3306).
 echo           Sekarang klik 2x "Buka Website.bat" untuk membuka websitenya.
 echo           Cadangan tabel sistem ada di: %BAK%
 pause

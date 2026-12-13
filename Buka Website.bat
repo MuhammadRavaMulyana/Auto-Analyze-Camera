@@ -7,6 +7,8 @@ REM  - Apache XAMPP (untuk phpMyAdmin) dinyalakan bila belum jalan
 REM  - Server web Laravel (port 8080) dinyalakan bila belum jalan
 REM  Jendela kecil "WEB Camera Auto Analysis" di taskbar = server web.
 REM  Jangan ditutup selama website dipakai. Tutup jendela itu untuk mematikan web.
+REM  MySQL sengaja dinyalakan berdiri sendiri (Start-Process), supaya TIDAK ikut mati
+REM  saat jendela ini tertutup -- MySQL yang mati paksa merusak tabel sistem XAMPP.
 REM ============================================================================
 setlocal
 title Membuka Camera Auto Analysis...
@@ -30,22 +32,25 @@ if not exist ".env" (
 )
 
 REM ---------------------------------------------------------------- 1. MySQL
-netstat -ano | findstr /r /c:":3306 .*LISTENING" >nul
+"%XAMPP%\mysql\bin\mysqladmin.exe" -u root -h 127.0.0.1 --connect-timeout=3 ping >nul 2>&1
 if errorlevel 1 (
     echo [1/4] Menyalakan MySQL XAMPP...
-    start "MySQL XAMPP" /min "%XAMPP%\mysql\bin\mysqld.exe" --defaults-file="%XAMPP%\mysql\bin\my.ini" --standalone
+    REM  Start-Process = MySQL punya proses sendiri, tidak ikut tertutup bersama jendela ini.
+    powershell -NoProfile -Command "Start-Process -FilePath '%XAMPP%\mysql\bin\mysqld.exe' -ArgumentList '--defaults-file=%XAMPP%\mysql\bin\my.ini','--standalone' -WindowStyle Minimized"
 ) else (
     echo [1/4] MySQL sudah menyala.
 )
 
-REM tunggu MySQL siap (maks 30 detik) -- tanpa database, web cuma menampilkan error merah
+REM Tunggu MySQL BENAR-BENAR menjawab (maks 40 detik). Port 3306 terbuka saja tidak cukup:
+REM kalau tabel sistemnya rusak, MySQL tetap membuka port tetapi tidak pernah menjawab,
+REM dan website jadi "muter terus" tanpa pesan error sama sekali.
 set /a TRY=0
 :waitdb
-netstat -ano | findstr /r /c:":3306 .*LISTENING" >nul
+"%XAMPP%\mysql\bin\mysqladmin.exe" -u root -h 127.0.0.1 --connect-timeout=3 ping >nul 2>&1
 if not errorlevel 1 goto dbready
 set /a TRY+=1
-if %TRY% geq 30 goto dbfail
-%SystemRoot%\System32\timeout.exe /t 1 /nobreak >nul
+if %TRY% geq 40 goto dbfail
+%SystemRoot%\System32\ping.exe -n 2 127.0.0.1 >nul
 goto waitdb
 :dbready
 
@@ -78,10 +83,15 @@ netstat -ano | findstr /r /c:":%PORT% .*LISTENING" >nul
 if not errorlevel 1 goto ready
 set /a TRIES+=1
 if %TRIES% geq 30 goto fail
-%SystemRoot%\System32\timeout.exe /t 1 /nobreak >nul
+%SystemRoot%\System32\ping.exe -n 2 127.0.0.1 >nul
 goto waitweb
 
 :ready
+REM MySQL sempat mati/menggantung di tengah jalan? dicek sekali lagi di sini, supaya
+REM ketahuan sekarang dan bukan berupa halaman browser yang muter terus.
+"%XAMPP%\mysql\bin\mysqladmin.exe" -u root -h 127.0.0.1 --connect-timeout=3 ping >nul 2>&1
+if errorlevel 1 goto dblost
+
 REM ---------------------------------------------------------------- 4. Edge
 echo [4/4] Membuka %URL% di Microsoft Edge...
 set "EDGE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
@@ -94,7 +104,7 @@ if exist "%EDGE%" (
 echo.
 echo Website : %URL%
 echo Database: http://localhost/phpmyadmin  (database cam_analyzer)
-%SystemRoot%\System32\timeout.exe /t 4 >nul
+%SystemRoot%\System32\ping.exe -n 5 127.0.0.1 >nul
 exit /b 0
 
 :fail
@@ -106,8 +116,9 @@ exit /b 1
 
 :dbfail
 echo.
-echo [GAGAL] MySQL tidak mau menyala, jadi website pasti menampilkan error merah
-echo         "SQLSTATE[HY000] [2002] No connection could be made...".
+echo [GAGAL] MySQL tidak menjawab, jadi website pasti gagal: kalau MySQL benar-benar
+echo         mati akan muncul error merah "SQLSTATE[HY000] [2002] No connection
+echo         could be made...", kalau MySQL menggantung halamannya muter terus.
 echo.
 echo Pesan error terakhir dari MySQL:
 echo ----------------------------------------------------------------------
@@ -118,5 +129,18 @@ echo Kalau tertulis "is marked as crashed" (biasanya setelah laptop mati mendada
 echo atau XAMPP ditutup paksa): tutup jendela ini, lalu klik 2x "Perbaiki Database.bat"
 echo di folder yang sama, tunggu sampai selesai, baru buka lagi "Buka Website.bat".
 echo Data upload/tracing TIDAK hilang -- yang diperbaiki hanya tabel sistem XAMPP.
+echo Hal yang sama berlaku kalau halaman web cuma muter terus: itu tanda MySQL
+echo menggantung, obatnya juga "Perbaiki Database.bat".
+pause
+exit /b 1
+
+:dblost
+echo.
+echo [GAGAL] MySQL sempat menyala tetapi sekarang tidak menjawab lagi.
+echo         Browser sengaja tidak dibuka, supaya tidak muter terus tanpa pesan.
+echo.
+echo Coba klik 2x "Buka Website.bat" ini sekali lagi. Kalau masih sama,
+echo jalankan "Perbaiki Database.bat" di folder yang sama lebih dulu.
+echo Data upload/tracing TIDAK hilang.
 pause
 exit /b 1

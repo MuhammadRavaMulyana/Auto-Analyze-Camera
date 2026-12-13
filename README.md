@@ -88,10 +88,27 @@ menyala. Penyebab paling sering, laptop mati mendadak / XAMPP ditutup paksa sehi
 `C:\xampp\mysql\data\mysql_error.log`). Klik 2x **`Perbaiki Database.bat`**: MySQL dimatikan dengan rapi,
 tabel sistem dicadangkan ke `C:\xampp\mysql\backup_tabel_sistem_<tanggal>`, diperbaiki dengan
 `aria_chk --safe-recover`, diperiksa ulang, lalu MySQL dinyalakan lagi. Data upload & tracing
-(database `cam_analyzer`, InnoDB) tidak ikut disentuh. `Buka Website.bat` sendiri sekarang menunggu MySQL
-siap dulu dan berhenti dengan pesan jelas kalau MySQL gagal menyala, jadi tidak lagi membuka halaman error.
+(database `cam_analyzer`, InnoDB) tidak ikut disentuh.
 Supaya tidak terulang: matikan MySQL lewat tombol **Stop** di XAMPP Control Panel (jangan di-End task,
 jangan langsung matikan laptop saat XAMPP masih jalan).
+
+**Kalau halaman web muter terus tanpa pesan apa pun:** obatnya sama — `Perbaiki Database.bat`. Gejala ini
+beda dari error merah di atas dan sempat membingungkan (13-12-2026): MySQL **menyala**, port 3306 terbuka,
+tetapi tabel sistem `roles_mapping` & `tables_priv` rusak sehingga MySQL menggantung di tengah proses start
+dan tidak pernah mengirim handshake. Semua halaman yang menyentuh database menunggu selamanya, sementara
+halaman tanpa database (`/up`) tetap normal — itu cara tercepat memastikan penyebabnya memang database.
+
+**Dua skrip `.bat` itu dibuat tahan kejadian di atas:**
+
+| Dulu bermasalah | Sekarang |
+|---|---|
+| MySQL dinyalakan dengan `start`, jadi ikut mati saat jendela skrip tertutup — dan MySQL yang mati paksa merusak tabel sistem, berulang terus | dinyalakan lewat `powershell Start-Process`, prosesnya berdiri sendiri |
+| Kesiapan MySQL diukur dari "port 3306 terbuka" | diukur dari `mysqladmin ping`, yaitu MySQL benar-benar **menjawab** |
+| `Perbaiki Database.bat` ikut menggantung di `mysqladmin shutdown` kalau MySQL-nya menggantung | `--connect-timeout=5`, jadi pasti lanjut ke langkah berikutnya |
+| `timeout.exe` gagal (`Input redirection is not supported`) saat skrip dijalankan otomatis | jeda memakai `ping -n` |
+
+`Buka Website.bat` juga memeriksa MySQL sekali lagi tepat sebelum membuka browser: kalau MySQL sudah tidak
+menjawab, browser sengaja tidak dibuka dan pesannya ditampilkan, supaya tidak berakhir sebagai halaman muter.
 
 **Data contoh** (selama file asli VS Creator belum tersedia — Fase 0): `analyzer\.venv\Scripts\python analyzer\sample_data.py`
 membuat CSV per tanggal di folder `samples/` (21–26 Nov 2026) dengan skenario uji: tetesan oli (R1), jig 7
