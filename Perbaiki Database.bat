@@ -67,12 +67,6 @@ if errorlevel 1 (
 ) else (
     echo       Tabel Aria sehat.
 )
-REM  --zerofill WAJIB sesudah perbaikan di luar server. Tanpa ini tabelnya masih
-REM  bertanda "from another system / Corrupt" walau isinya sudah benar, karena nomor
-REM  transaksi di dalamnya tidak cocok lagi dengan server -- dan itulah yang membuat
-REM  MySQL menggantung waktu menyala (13-12-2026). Aman dijalankan walau tabelnya sehat.
-echo       Menyamakan tabel sistem dengan server (zerofill)...
-"%BIN%\aria_chk.exe" --zerofill --force --silent mysql\*.MAI
 if exist "%DATA%\mysql\*.MYI" (
     "%BIN%\myisamchk.exe" --check --silent mysql\*.MYI
     if errorlevel 1 (
